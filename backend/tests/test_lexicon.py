@@ -54,8 +54,6 @@ class LexiconTest(unittest.TestCase):
             "wrist watch": ("category", "watches"), "wristwatch": ("category", "watches"),
             "gray": ("colour", "grey"), "golden": ("colour", "gold"),
             "navy blue": ("colour", "navy"), "olive green": ("colour", "olive"),
-            "kaala": ("colour", "black"), "laal": ("colour", "red"),
-            "gulabi": ("colour", "pink"), "bhura": ("colour", "brown"),
             "small": ("size", "S"), "medium": ("size", "M"), "large": ("size", "L"),
             "extra large": ("size", "XL"), "extra small": ("size", "XS"),
             "double xl": ("size", "XXL"), "2xl": ("size", "XXL"), "xxl": ("size", "XXL"),
@@ -69,7 +67,6 @@ class LexiconTest(unittest.TestCase):
             "flip flops": ("category", "sandals"), "chappals": ("category", "sandals"),
             "sports shoes": ("category", "running shoes"), "kurti": ("category", "kurtas"),
             "earphones": ("category", "headphones"), "smartwatch": ("category", "watches"),
-            "safed": ("colour", "white"), "neela": ("colour", "blue"), "hara": ("colour", "green"),
             "peela": ("colour", "yellow"), "x large": ("size", "XL"),
         }
         for text, (slot, value) in table.items():
@@ -211,7 +208,10 @@ class CueWordsTest(unittest.TestCase):
 
 
 def scan(lex, tokens):
-    """Walk a request like a reader: phrase matches and number readings, left to right."""
+    """Walk a request like a reader: Hindi words read through their English meaning, then phrase
+    matches and number readings, left to right."""
+    from anticipatory.slots import _gloss_hindi
+    tokens, _ = _gloss_hindi(list(tokens), lex)
     phrases, numbers, i = set(), [], 0
     while i < len(tokens):
         match = lex.lookup(tokens, i)
@@ -271,7 +271,7 @@ class DevCoverageTest(unittest.TestCase):
 
 
 class GeneratedPhrasesTest(unittest.TestCase):
-    """Shades, Hindi endings, sport-qualified shoe words and Hindi sizes, made by rule."""
+    """Shades and colour-word phrases, made by rule."""
 
     @classmethod
     def setUpClass(cls):
@@ -294,25 +294,9 @@ class GeneratedPhrasesTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertIsNone(self.meaning(text))
 
-    def test_every_hindi_ending_but_not_english_words(self):
-        for text, colour in (("neele", "blue"), ("kaale", "black"), ("peele", "yellow"),
-                             ("bhure", "brown"), ("neela", "blue")):
-            with self.subTest(text=text):
-                self.assertEqual(self.meaning(text), ("colour", colour))
-        for text in ("nile", "pile", "hare"):
-            with self.subTest(text=text):
-                self.assertIsNone(self.meaning(text))
-
-    def test_a_sport_word_makes_a_shoe_word_a_running_shoe(self):
-        for text in ("running wale joote", "sports joota", "jogging shoe"):
-            with self.subTest(text=text):
-                self.assertEqual(self.meaning(text), ("category", "running shoes"))
+    def test_a_jogging_shoe_is_a_running_shoe(self):
+        self.assertEqual(self.meaning("jogging shoe"), ("category", "running shoes"))
         self.assertIsNone(self.meaning("joote"))
-
-    def test_hindi_sizes_only_beside_a_cue(self):
-        self.assertEqual(self.meaning("chhota size"), ("size", "S"))
-        self.assertEqual(self.meaning("size bada"), ("size", "L"))
-        self.assertIsNone(self.meaning("chhota"))
 
     def test_no_generated_phrase_conflicts(self):
         self.assertEqual(self.lex.conflicts, [])
@@ -337,9 +321,8 @@ class TransliterationTest(unittest.TestCase):
         self.assertNotEqual(transliteration_key("neela"), transliteration_key("peela"))
 
     def test_other_spellings_find_the_listed_word(self):
-        for spelt, listed in (("neelaa", "neela"), ("kaalaa", "kaala"), ("haraa", "hara"),
-                              ("gulaabi", "gulabi"), ("chandee", "chandi"), ("topee", "topi"),
-                              ("chapals", "chappals")):
+        for spelt, listed in (("peelaa", "peela"), ("sunehree", "sunehri"), ("topee", "topi"),
+                              ("chapals", "chappals"), ("kurtee", "kurti")):
             with self.subTest(spelt=spelt):
                 self.assertEqual(self.lex.respell(spelt), listed)
 

@@ -64,11 +64,6 @@ def entries() -> Dict[str, List[str]]:
         "shade names (SHADE_SYNONYMS)": _flat(lexicon.SHADE_SYNONYMS),
         "shade + colour word (COLOUR_WORD_SHADES)": [p for p, s, _ in generated
                                                      if s == "colour" and p.split()[-1] in lexicon._COLOUR_WORDS],
-        "Hindi colour stems + endings": [p for p, s, v in generated if s == "colour"
-                                         and p not in _flat(lexicon.SHADE_SYNONYMS)
-                                         and p.split()[-1] not in lexicon._COLOUR_WORDS],
-        "sport + shoe word (footwear)": gen("category"),
-        "Hindi size words (chhota, bada)": gen("size"),
         "not-a-size-after words (year, pairs...)": sorted(slots.NOT_A_SIZE_AFTER),
         "contrast words (but, so, same...)": sorted(state.CONTRAST_WORDS),
         "negation words and phrases": sorted(state.NEGATION_WORDS) + [" ".join(p) for p in state.NEGATION_PHRASES],
@@ -134,9 +129,6 @@ def _switches() -> List[Tuple[str, callable]]:
         ("sandal words added later", sandal_extra),
         ("shade names", patch(lexicon, "SHADE_SYNONYMS", {})),
         ("shade + colour word", patch(lexicon, "COLOUR_WORD_SHADES", {})),
-        ("Hindi colour stems", patch(lexicon, "HINDI_COLOUR_STEMS", {})),
-        ("footwear qualifiers", patch(lexicon, "FOOTWEAR_QUALIFIERS", ())),
-        ("Hindi size words", patch(lexicon, "HINDI_SIZE_WORDS", {})),
         ("not-a-size-after", patch(slots, "NOT_A_SIZE_AFTER", frozenset())),
         ("contrast words", patch(state, "CONTRAST_WORDS", frozenset())),
         ("negation", patch(state, "NEGATION_WORDS", frozenset())),

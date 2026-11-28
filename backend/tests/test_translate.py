@@ -44,20 +44,44 @@ class DictionaryTest(TranslateTestCase):
 class GlossTest(TranslateTestCase):
     def test_a_colour_form_that_is_also_english_counts_before_a_category(self):
         got = self.values("Pacevo ke hare sneakers chahiye")
-        self.assertEqual(got[("colour", "green")], "translated")
+        self.assertIn(got[("colour", "green")], ("translated", "translated_firm"))
+
+    def test_hindi_colour_words_are_read_through_their_english_meaning(self):
+        for text, colour in (("neela", "blue"), ("neeli", "blue"), ("neele", "blue"), ("nila", "blue"),
+                             ("kaala", "black"), ("kaale", "black"), ("safed", "white"), ("laal", "red"),
+                             ("gulabi", "pink"), ("bhura", "brown"), ("bhure", "brown"), ("peele", "yellow"),
+                             ("chandi", "silver"), ("neelaa", "blue"), ("kaalaa", "black")):
+            with self.subTest(text=text):
+                self.assertIn(("colour", colour), self.values(f"{text} sneakers"))
+
+    def test_a_colour_with_one_possible_meaning_may_commit_early(self):
+        got = self.values("neela sneakers")
+        self.assertEqual(got[("colour", "blue")], "translated_firm")
+
+    def test_an_ambiguous_word_is_left_unread(self):
+        # "hari" lists brown, yellow and green: the old hand list reads it, the dictionary must not guess
+        self.assertEqual(self.values("hari sneakers")[("colour", "green")], "synonym")
+        self.assertNotIn(("colour", "brown"), self.values("hari sneakers"))
+
+    def test_a_hindi_size_word_needs_a_size_cue(self):
+        self.assertIn(("size", "S"), self.values("chhota size jacket"))
+        self.assertIn(("size", "L"), self.values("size bada jacket"))
+        self.assertNotIn(("size", "S"), self.values("chhota jacket"))
 
     def test_it_is_not_read_without_a_category_after_it(self):
         self.assertNotIn(("colour", "green"), self.values("we saw a hare yesterday"))
 
     def test_a_spelt_out_number_word_gives_a_size_and_a_price(self):
         got = self.values("kaale running shoes dus number baarah sau tak")
-        self.assertEqual(got[("size", "10")], "translated")
+        self.assertIn(got[("size", "10")], ("translated", "translated_firm"))
         self.assertIn(("max_price", 1200), got)
 
     def test_a_translated_word_is_a_guess_with_the_translated_confidence(self):
         for m in self.read("Pacevo ke hare sneakers"):
             if m.kind == "translated":
                 self.assertEqual(m.confidence, self.lex.config.confidence_translated)
+            if m.kind == "translated_firm":
+                self.assertEqual(m.confidence, self.lex.config.confidence_translated_firm)
 
     def test_a_loose_meaning_is_not_a_correction_marker(self):
         # "toh" lists "actually" fourth and "koi" lists "no" third

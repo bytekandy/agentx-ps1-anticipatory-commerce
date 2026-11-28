@@ -233,3 +233,19 @@ be taught words by use. This needs no external data.
 - Result: hn 43.1 (accuracy 1.000), hb 40.2 (0.900); kit baselines 27.8 and 16.8. dev, dev_extra, dev_blind, dev_brutal are unchanged to the last digit, 0 of 3,000 synthetic English requests change, unsold-brand early commits are unchanged, 0 wrong early commits everywhere, 541 tests pass, load adds about 100 ms.
 - Left in hb (8 of 80): "dark blue" and "gehre neele" for navy (3, colour modifiers: finding 6), "mehendi" read as green, "cream" and "khaki" labelled beige (3, ambiguous labels), and one label whose filters contradict its own text.
 - Not used from Dakshina: a Hindi word list for the unknown-word detector (it would hide brands such as Gucci and Tata) and widened respelling rules (they add wrong matches).
+
+## Stage 20 inventory: every hand-written word collection in the agent, and what could go
+Counted from the code (the same list is imported by several modules; each is counted once).
+
+| Kind | Collections | Entries | Verdict |
+|---|---|---|---|
+| A. Hindi-specific lists | Hindi colour words and colour stems and endings, footwear phrases (running wale joote...), Hindi size words, Hindi category words (chappal, ghadi, kurti, topi), Hindi number words, Hindi fillers | about 130 | **Removed where the dictionary replaces them** (below); the rest stays |
+| B. Closed grammar classes | English number words, price and size cues, correction and afterthought markers, connectors, articles, negation words | about 200 | Keep: small closed classes of English and Hindi function words; nothing public lists them for this task |
+| C. Fitted to our test sets | shade names (27), colour-word shades (10), not-a-size-after words (19), contrast words (8), slot words (10), negation words, the denim rule | about 80 | Open: findings 5 and 6 |
+| D. Facts and plumbing | keyboard neighbours, romanisation key rules, slot names, priorities, feature names | about 200 | Keep: facts, not vocabulary |
+
+Removed (all four on every set: dev, dev_extra, dev_blind, dev_brutal, hn, hb give the same or better scores): 17 of the 25 hand-typed Hindi colour words (8 stay, see below), the 9 colour stems with their 3 endings (24 generated forms), the footwear qualifiers, links and nouns (15 entries, 120 phrases) and the 10 Hindi size words (32 phrases): 54 hand-typed entries and 176 generated phrases, replaced by the translation layer.
+
+How it was decided, and one trap: switching off each group alone showed no loss for colour words, colour stems, footwear and sizes, but the colour words and the stems covered each other; removing them together lost accuracy on blind, brutal and hn. Testing every former Hindi colour form found 7 the dictionary cannot read (kaali, kali, safaid, peela, pila, sunehri and "hari", whose meanings list brown, yellow and green) so those 8 spellings stay listed, with a comment. Not removable yet: Hindi category words ("chappal" translates as "chapel"; categories also stay guesses on purpose), Hindi number words ("hazaar", "dedh" and "dhai" are not in the dictionary; removing the list cost accuracy on dev: 1.000 to 0.993) and Hindi fillers (-0.3 points).
+
+Two rules made removal possible: a translation that has only one usable meaning and is a colour or a number may commit early ("translated_firm", 0.80, as a listed synonym would); and a word whose usable meanings point to different values is left unread ("hari"). Result: hb 40.2 to 40.9, every other set unchanged, 3,000 synthetic requests unchanged, 543 tests pass. With the dictionary switched off the synthetic accuracy would now be 0.8897 instead of 0.9093.

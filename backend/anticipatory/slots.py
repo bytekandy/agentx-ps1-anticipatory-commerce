@@ -129,7 +129,32 @@ def _usable(meanings: List[str], rank: int, tokens: Sequence[Token], i: int, lex
     return True
 
 
-def _gloss_hindi(tokens: List[Token], lexicon: Lexicon) -> Tuple[List[Token], FrozenSet[int]]:
+def _firm(meanings: List[str], usable: List[int], lexicon: Lexicon) -> bool:
+    """Is the translation as trustworthy as a listed synonym? Only for a colour or a number word, and
+    only when the word has ONE usable meaning among its first ones: nothing else it could mean. A
+    category word is never firm: category words are the ones that double as verbs and nouns."""
+    if len(usable) != 1:
+        return False
+    word_tokens = tokenize_text(meanings[usable[0]])
+    if read_number(word_tokens, 0) is not None:
+        return True
+    match = lexicon.lookup(word_tokens, 0)
+    return bool(match and match.slot == "colour")
+
+
+def _agree(meanings: List[str], usable: List[int], lexicon: Lexicon) -> bool:
+    """Do all usable meanings point to the same colour or category? "hari" lists brown, yellow and
+    green, so reading the first would be a coin toss: leave such a word unread."""
+    pointed = set()
+    for r in usable:
+        word_tokens = tokenize_text(meanings[r])
+        match = lexicon.lookup(word_tokens, 0)
+        if match and match.length == 1 and match.slot in ("colour", "category"):
+            pointed.add((match.slot, match.value))
+    return len(pointed) <= 1
+
+
+def _gloss_hindi(tokens: List[Token], lexicon: Lexicon) -> Tuple[List[Token], Dict[int, bool]]:
     """Replace a romanised Hindi word nothing explains by the first English meaning the English
     reader can use ("neela" blue, "dus" ten); the reader then stitches the meanings as usual.
 
@@ -138,9 +163,9 @@ def _gloss_hindi(tokens: List[Token], lexicon: Lexicon) -> Tuple[List[Token], Fr
     category word ("hare sneakers"), where the English sense makes no sense."""
     dictionary = lexicon.hinglish
     if dictionary is None:
-        return tokens, frozenset()
+        return tokens, {}
     english = english_words()
-    out, glossed = list(tokens), set()
+    out, glossed = list(tokens), {}
     for i, token in enumerate(tokens):
         text = token.text
         if (len(text) < 3 or not (text.isascii() and text.isalpha()) or text in lexicon.known_words
@@ -153,28 +178,35 @@ def _gloss_hindi(tokens: List[Token], lexicon: Lexicon) -> Tuple[List[Token], Fr
             if not (following and following.slot == "category"):
                 continue
         meanings = dictionary.meanings(text)
-        for rank, meaning in enumerate(meanings):
-            if _usable(meanings, rank, tokens, i, lexicon):
-                out[i] = replace(token, text=meaning)
-                glossed.add(i)
-                break
-    return out, frozenset(glossed)
+        usable = [r for r in range(len(meanings)) if _usable(meanings, r, tokens, i, lexicon)]
+        if usable and _agree(meanings, usable, lexicon):
+            out[i] = replace(token, text=meanings[usable[0]])
+            glossed[i] = _firm(meanings, usable, lexicon)
+    return out, glossed
 
 
-def _mark_translated(mentions: List[SlotMention], glossed: FrozenSet[int],
+def _mark_translated(mentions: List[SlotMention], glossed: Dict[int, bool],
                      config: Config) -> List[SlotMention]:
     """A mention built from a translated word is a guess: lower confidence, and (state.py) never an
     early commit."""
     if not glossed:
         return mentions
-    marked = [replace(m, kind="translated", confidence=min(m.confidence, config.vocab.confidence_translated))
-              if any(i in glossed for i in range(m.start, m.end)) else m for m in mentions]
+    def mark(m: SlotMention) -> SlotMention:
+        touched = [glossed[i] for i in range(m.start, m.end) if i in glossed]
+        if not touched:
+            return m
+        if all(touched):                                   # every translated word is firm
+            return replace(m, kind="translated_firm",
+                           confidence=min(m.confidence, config.vocab.confidence_translated_firm))
+        return replace(m, kind="translated", confidence=min(m.confidence, config.vocab.confidence_translated))
+
+    marked = [mark(m) for m in mentions]
     # A translated category fills an empty category slot only. Category words are the ones that are
     # also ordinary words in another sense ("dekhe", saw, has the meaning "watch"), so a translation
     # must never replace a category the request already named.
     floor = config.state.min_belief_confidence
-    named = any(m.slot == "category" and m.kind != "translated" and m.confidence >= floor for m in marked)
-    return [m for m in marked if not (named and m.slot == "category" and m.kind == "translated")]
+    named = any(m.slot == "category" and m.kind not in ("translated", "translated_firm") and m.confidence >= floor for m in marked)
+    return [m for m in marked if not (named and m.slot == "category" and m.kind in ("translated", "translated_firm"))]
 
 
 def _correct_brands(tokens: List[Token], corrected: FrozenSet[int],

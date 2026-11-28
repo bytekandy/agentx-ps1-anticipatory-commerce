@@ -59,7 +59,6 @@ CATEGORY_SYNONYMS = {
     "backpacks": ["bag pack", "rucksack", "bag",
                   # not seen in dev:
                   "bagpack"],
-    # A sport qualifier before a Hindi or English shoe word: see FOOTWEAR_QUALIFIED below.
     "headphones": ["headset",
                    # not seen in dev:
                    "earbuds", "head phones"],
@@ -76,28 +75,19 @@ CATEGORY_SYNONYMS = {
 
 COLOUR_SYNONYMS = {
     "grey": ["gray"],
-    "gold": ["golden",
-             # not seen in dev:
-             "sunehri", "sunahri"],
     "navy": ["navy blue"],
     "olive": ["olive green"],
-    "black": ["kaala",
-              # not seen in dev:
-              "kala", "kaali", "kali"],
-    "red": ["laal",
-            # not seen in dev:
-            "lal"],
-    "pink": ["gulabi"],
-    "brown": ["bhura",
-              # not seen in dev:
-              "bhoora", "bhuri"],
-    # not seen in dev (Hindi colour words, same family as the four above):
-    "white": ["safed", "safaid"],
-    "blue": ["neela", "nila", "neeli", "nili"],
-    "green": ["hara", "hari"],
-    "yellow": ["peela", "pila", "peeli", "pili"],
-    "silver": ["chandi"],
+    # Hindi colour words are not listed: they are read through their English meaning (`translate.py`),
+    # including the forms that agree with the noun (neela, neeli, neele) and other spellings. Only the
+    # spellings the public dictionaries cannot give (Dakshina never saw them, or their meanings list
+    # another colour first) stay here, found by testing every Hindi colour form the old lists had:
+    "black": ["kaali", "kali"],
+    "white": ["safaid"],
+    "green": ["hari"],
+    "yellow": ["peela", "pila"],
+    "gold": ["golden", "sunehri", "sunahri"],
 }
+# neele) and the spellings people use (nila, neelaa).
 
 # Shade names mapped to their colour family, for families the shop sells under one name. Only
 # shades that are not ordinary words stand alone; the others are in COLOUR_WORD_SHADES.
@@ -127,27 +117,8 @@ COLOUR_WORD_SHADES = {
 }
 _COLOUR_WORDS = ("colour", "coloured", "color", "colored", "rang")
 
-# Hindi colour adjectives agree with their noun: neela, neeli, neele. Every ending of every stem
-# is generated, except forms that are common English words ("nile", "pile", "hare").
-HINDI_COLOUR_STEMS = {
-    "black": ["kaal", "kal"], "blue": ["neel", "nil"], "yellow": ["peel", "pil"],
-    "green": ["har"], "brown": ["bhur", "bhoor"],
-}
-HINDI_ENDINGS = ("a", "i", "e")
 HINDI_FORM_MAX_ENGLISH_RANK = 20_000            # a form this common in English is left out
 _RESPELL_MIN_LENGTH = 4                         # shorter words are too easily another word
-
-# A sport word before a shoe word, in English or Hindi, is a running shoe: "running wale joote",
-# "sports joota", "jogging shoe". The qualifier is required: plain "joote" names no category.
-FOOTWEAR_QUALIFIERS = ("running", "sports", "sport", "jogging")
-FOOTWEAR_LINKS = ("", "wale", "wala", "waale", "vale")
-FOOTWEAR_NOUNS = ("joote", "joota", "jute", "juta", "shoes", "shoe")
-
-# Hindi size words count only beside a size cue ("chhota size", "size bada"): alone, "chhota"
-# and "bada" just mean small and big.
-HINDI_SIZE_WORDS = {"S": ["chhota", "chota", "chhoti", "choti"],
-                    "L": ["bada", "badi", "bade", "bara"]}
-HINDI_SIZE_CUES = ("size", "saiz")
 
 SIZE_SYNONYMS = {
     "S": ["small"],
@@ -287,20 +258,6 @@ def _generated_phrases() -> List[Tuple[str, str, str]]:
         out += [(p, "colour", value) for p in phrases]
     for value, shades in COLOUR_WORD_SHADES.items():
         out += [(f"{shade} {word}", "colour", value) for shade in shades for word in _COLOUR_WORDS]
-    english = english_words()
-    for value, stems in HINDI_COLOUR_STEMS.items():
-        for form in (stem + ending for stem in stems for ending in HINDI_ENDINGS):
-            rank = english.rank(form)
-            if rank is None or rank > HINDI_FORM_MAX_ENGLISH_RANK:
-                out.append((form, "colour", value))
-    for q in FOOTWEAR_QUALIFIERS:
-        for link in FOOTWEAR_LINKS:
-            for noun in FOOTWEAR_NOUNS:
-                out.append((" ".join(w for w in (q, link, noun) if w), "category", "running shoes"))
-    for value, words in HINDI_SIZE_WORDS.items():
-        for word in words:
-            for cue in HINDI_SIZE_CUES:
-                out += [(f"{word} {cue}", "size", value), (f"{cue} {word}", "size", value)]
     return out
 
 
