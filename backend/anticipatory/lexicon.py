@@ -31,104 +31,22 @@ from pathlib import Path
 from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
 
 from .config import DEFAULT_CONFIG, SpellingConfig, VocabConfig
+from .sizes import SIZE_WORDS, read_size
 from .spelling import SpellingCorrector
 from .tokens import Token, english_words
 
 DEFAULT_CATALOGUE_PATH = Path(__file__).resolve().parents[1] / "catalogue.csv"
 
-# ----------------------------------------------------------------------------- synonym tables
+# ----------------------------------------------------------------------------- synonyms
+# There are no hand-written synonym tables. Other names for a category or a colour come from public
+# sources, built offline and kept as data files: WordNet (`generated_lexicon.json`), Wikidata
+# (`wikidata_lexicon.json`) and the Hinglish dictionary (`hinglish_dictionary.tsv`); spoken letter
+# sizes ("extra large", "2xl") are read by rule (`sizes.py`). What no source supplies and a test
+# showed the reader needs is in `dictionary_gaps.json`, each word with its measured cost.
 
-CATEGORY_SYNONYMS = {
-    "running shoes": ["running sneakers", "jogging shoes", "runners",
-                      # not seen in dev:
-                      "sports shoes", "sport shoes", "jogging sneakers"],
-    "sneakers": ["casual shoes", "casual sneakers"],
-    "sandals": ["slides", "floaters",
-                # not seen in dev:
-                "flip flops", "chappals", "sliders", "slippers", "chappal"],
-    "t-shirts": ["tshirt", "tee", "t shirt",
-                 # (more t-shirt words come from the WordNet file, see `generated_lexicon.json`)
-                 ],
-    "jeans": ["denims", "denim"],
-    "track pants": ["trackpants", "joggers",
-                    # not seen in dev:
-                    "trackies"],
-    "hoodies": ["hooded sweatshirt", "sweatshirt",
-                # not seen in dev:
-                "hoody"],
-    "backpacks": ["bag pack", "rucksack", "bag",
-                  # not seen in dev:
-                  "bagpack"],
-    "headphones": ["headset",
-                   # not seen in dev:
-                   "earbuds", "head phones"],
-    "watches": ["wrist watch", "wristwatch",
-                # not seen in dev:
-                "smartwatch", "smart watch", "ghadi"],
-    # not seen in dev:
-    "kurtas": ["kurti"],
-    "dresses": ["frock"],
-    "jackets": ["coat"],
-    "caps": ["topi"],
-    "wallets": ["purse"],
-}
-
-COLOUR_SYNONYMS = {
-    "grey": ["gray"],
-    "navy": ["navy blue"],
-    "olive": ["olive green"],
-    # Hindi colour words are not listed: they are read through their English meaning (`translate.py`),
-    # including the forms that agree with the noun (neela, neeli, neele) and other spellings. Only the
-    # spellings the public dictionaries cannot give (Dakshina never saw them, or their meanings list
-    # another colour first) stay here, found by testing every Hindi colour form the old lists had:
-    "black": ["kaali", "kali"],
-    "white": ["safaid"],
-    "green": ["hari"],
-    "yellow": ["peela", "pila"],
-    "gold": ["golden", "sunehri", "sunahri"],
-}
-# neele) and the spellings people use (nila, neelaa).
-
-# Shade names mapped to their colour family, for families the shop sells under one name. Only
-# shades that are not ordinary words stand alone; the others are in COLOUR_WORD_SHADES.
-# Off-white, ivory and khaki are left out: they sit between two catalogue colours.
-SHADE_SYNONYMS = {
-    "grey": ["charcoal", "slate", "graphite", "gunmetal", "slate grey", "charcoal grey"],
-    "maroon": ["burgundy", "oxblood", "wine red"],
-    "red": ["crimson", "scarlet", "cherry red", "blood red"],
-    "yellow": ["mustard", "mustard yellow", "lemon yellow"],
-    "green": ["emerald", "emerald green", "forest green", "bottle green"],
-    "brown": ["chocolate brown", "coffee brown"],
-    "beige": ["ecru", "sand beige"],
-    "tan": ["camel brown"],
-    # Colour abbreviations typed in a hurry ("blk Pacevo sneakrs").
-    "black": ["blk"],
-    "white": ["wht"],
-}
-
-# Shades that are also ordinary words ("wine", "coffee", "ash") name a colour only together
-# with a colour word: "wine coloured kurta", "ash colour hoodie", never "a wine glass".
-COLOUR_WORD_SHADES = {
-    "maroon": ["wine", "cherry"],
-    "grey": ["ash", "smoke", "steel"],
-    "brown": ["coffee", "chocolate"],
-    "beige": ["cream", "sand"],
-    "tan": ["camel"],
-}
-_COLOUR_WORDS = ("colour", "coloured", "color", "colored", "rang")
-
-HINDI_FORM_MAX_ENGLISH_RANK = 20_000            # a form this common in English is left out
-_RESPELL_MIN_LENGTH = 4                         # shorter words are too easily another word
-
-SIZE_SYNONYMS = {
-    "S": ["small"],
-    "M": ["medium", "med"],
-    "L": ["large"],
-    "XL": ["extra large", "xlarge", "x large"],
-    "XS": ["extra small", "xsmall", "x small"],
-    "XXL": ["double xl", "2xl", "xx large", "xxlarge", "double extra large",
-            "extra extra large"],
-}
+COMMON_ENGLISH_RANK = 20_000       # a word more common than this in English is an English word
+HINDI_FORM_MAX_ENGLISH_RANK = COMMON_ENGLISH_RANK       # (old name, used by the respelling code)
+_RESPELL_MIN_LENGTH = 4            # shorter words are too easily another word
 
 # ----------------------------------------------------------------------------- cue words
 # Plain data for later stages. Each is a set of normalised tokens or token tuples.
@@ -174,17 +92,47 @@ FILLER_WORDS: FrozenSet[str] = frozenset({
 
 _PRIORITY = {"exact": 0, "variant": 1, "synonym": 2, "generated": 3}
 
-DEFAULT_GENERATED_PATH = Path(__file__).resolve().parent / "data" / "generated_lexicon.json"
+DEFAULT_GENERATED_PATHS = (Path(__file__).resolve().parent / "data" / "generated_lexicon.json",
+                           Path(__file__).resolve().parent / "data" / "wikidata_lexicon.json")
 
 
-def load_generated(path: Optional[Path] = None) -> Dict[str, Dict[str, List[str]]]:
-    """The WordNet-built synonyms (`scripts/build_wordnet_lexicon.py`): {"category": {value: [words]},
-    "colour": {...}}. A missing or unreadable file means no generated words."""
+DEFAULT_GAPS_PATH = Path(__file__).resolve().parent / "data" / "dictionary_gaps.json"
+
+
+def load_gaps(path: Optional[Path] = None) -> Dict[str, Dict[str, List[str]]]:
+    """Words no public source supplies that a test showed the reader needs: {"category": {value:
+    [words]}, "colour": {...}}. Read as synonyms (the same confidence a listed word has). Missing or
+    unreadable file: none."""
     try:
-        data = json.loads((path or DEFAULT_GENERATED_PATH).read_text(encoding="utf-8"))
-        return {slot: data[slot] for slot in ("category", "colour") if slot in data}
+        data = json.loads(Path(path or DEFAULT_GAPS_PATH).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+    return {slot: data[slot] for slot in ("category", "colour") if slot in data}
+
+
+def load_generated(paths: Optional[Sequence[Path]] = None) -> Dict[str, Dict[str, List[str]]]:
+    """The synonyms built from public sources (`scripts/build_wordnet_lexicon.py`: WordNet;
+    `scripts/build_wikidata_lexicon.py`: Wikidata), merged: {"category": {value: [words]},
+    "colour": {...}}. A missing or unreadable file adds nothing."""
+    merged: Dict[str, Dict[str, List[str]]] = {}
+    for path in (paths or DEFAULT_GENERATED_PATHS):
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for slot in ("category", "colour"):
+            for value, words in data.get(slot, {}).items():
+                known = merged.setdefault(slot, {}).setdefault(value, [])
+                known += [w for w in words if w not in known]
+    # A word two sources give to different values is ambiguous: drop it from both.
+    for slot, table in merged.items():
+        claims: Dict[str, int] = {}
+        for words in table.values():
+            for w in words:
+                claims[w] = claims.get(w, 0) + 1
+        for value in table:
+            table[value] = [w for w in table[value] if claims[w] == 1]
+    return merged
 
 
 @dataclass(frozen=True)
@@ -252,16 +200,6 @@ def transliteration_key(word: str) -> str:
     return re.sub(r"(.)\1+", r"\1", word)
 
 
-def _generated_phrases() -> List[Tuple[str, str, str]]:
-    """(phrase, slot, value) made by rule from the tables above, rather than listed one by one."""
-    out: List[Tuple[str, str, str]] = []
-    for value, phrases in SHADE_SYNONYMS.items():
-        out += [(p, "colour", value) for p in phrases]
-    for value, shades in COLOUR_WORD_SHADES.items():
-        out += [(f"{shade} {word}", "colour", value) for shade in shades for word in _COLOUR_WORDS]
-    return out
-
-
 # ----------------------------------------------------------------------------- the lexicon
 
 class Lexicon:
@@ -299,7 +237,7 @@ class Lexicon:
         self.known_words: FrozenSet[str] = frozenset(
             {w for key in self._table for w in key}
             | {w for cue in PRICE_CUES for w in cue} | SIZE_CUES | CORRECTION_WORDS | LATE_WORDS
-            | FILLER_WORDS)
+            | FILLER_WORDS | SIZE_WORDS)
         self.catalogue_words: FrozenSet[str] = frozenset(
             w for r in rows for text in (r.get("title", ""), r.get("description", ""))
             for w in re.findall(r"[a-z]+", text.lower()))
@@ -362,6 +300,8 @@ class Lexicon:
                     rows_with[w] += 1
         weights: Dict[str, float] = {w: float(n) for w, n in rows_with.items() if w}
         for key, entry in self._table.items():
+            if entry.kind in ("generated", "learned"):      # guesses are never spelling targets
+                continue
             for w in key:
                 for part in re.split(r"[\s\-]+", w):
                     if part.isalpha() and part not in weights:
@@ -391,24 +331,11 @@ class Lexicon:
         for value in self.letter_sizes:
             collect(value, "size", value, "exact")
 
-        for value, phrases in CATEGORY_SYNONYMS.items():
-            if value in self.categories:
-                for phrase in phrases:
-                    collect(phrase, "category", value, "synonym", inflect=True)
-        for value, phrases in COLOUR_SYNONYMS.items():
-            if value in self.colours:
-                for phrase in phrases:
-                    collect(phrase, "colour", value, "synonym")
-        for value, phrases in SIZE_SYNONYMS.items():
-            if value in self.letter_sizes:
-                for phrase in phrases:
-                    collect(phrase, "size", value, "synonym")
-        for phrase, slot, value in _generated_phrases():
-            known = {"category": self.categories, "colour": self.colours, "size": self.letter_sizes}
-            if value in known[slot]:
-                collect(phrase, slot, value, "synonym")
-
         for slot, known in (("category", self.categories), ("colour", self.colours)):
+            for value, phrases in load_gaps().get(slot, {}).items():
+                if value in known:
+                    for phrase in phrases:
+                        collect(phrase, slot, value, "synonym", inflect=(slot == "category"))
             for value, phrases in self._generated.get(slot, {}).items():
                 if value in known:
                     for phrase in phrases:
@@ -463,6 +390,9 @@ class Lexicon:
         A phrase of two or more words is still one phrase when a comma or full stop sits inside
         it ("navy, blue", "t, shirt", "extra, large"): the whole phrase has to be a known one,
         so a pause between two separate values ("black, white") is not merged."""
+        spoken = read_size(tokens, i, self.letter_sizes)          # "extra large", "2xl", "small"
+        if spoken:
+            return PhraseMatch("size", spoken[0], spoken[1], "synonym", self._confidence["synonym"])
         limit = min(self._max_phrase_len, len(tokens) - i)
         for n in range(limit, 0, -1):
             entry = self._table.get(tuple(t.text for t in tokens[i:i + n]))

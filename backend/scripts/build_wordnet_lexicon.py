@@ -26,6 +26,8 @@ royal blue). Then rules throw out the noisy ones:
     "dark blue" for navy, "maroon: a dark purplish-red" gives "dark red", "pink: a light shade of red"
     gives "light red"): see `shade_phrases`. A phrase two colours claim ("light brown": tan and beige)
     is dropped;
+  * a two-word colour phrase starting with another catalogue colour ("navy blue", "olive green") names
+    that first colour;
   * `NOT_SOLD` lists garments WordNet files under a category that the shop does not sell as
     that category (a sari is not a dress), so they stay unknown instead of being answered wrongly.
 
@@ -144,6 +146,25 @@ def shade_phrases(wn, colours, rows_colours) -> Dict[str, List[str]]:
     return {v: sorted(ps) for v, ps in result.items()}
 
 
+def head_rule(cand: Dict[str, set], seeds, colours, wn) -> None:
+    """A two-word phrase "V W" where V and W are catalogue colours and WordNet says V is a kind of W
+    ("navy blue": navy is a dark blue; "silver grey": silver is a light grey) names V, not W. Moves the
+    phrase to V's candidates before the duplicates are dropped."""
+    def kind_of(small: str, big: str) -> bool:
+        if small not in seeds or big not in seeds:
+            return False
+        target = wn.synset(seeds[big][0])
+        return any(target in path for path in wn.synset(seeds[small][0]).hypernym_paths())
+
+    for value, words in cand.items():
+        for w in sorted(words):
+            parts = w.split()
+            if len(parts) == 2 and parts[0] in colours and parts[0] != value and parts[1] == value \
+                    and kind_of(parts[0], value):
+                words.discard(w)
+                cand.setdefault(parts[0], set()).add(w)
+
+
 def build(wn) -> dict:
     rows = load_rows()
     categories = {r["category"] for r in rows}
@@ -157,6 +178,8 @@ def build(wn) -> dict:
     result = {}
     for slot, seeds in (("category", CATEGORY_SEEDS), ("colour", COLOUR_SEEDS)):
         cand = candidates(seeds, wn)
+        if slot == "colour":
+            head_rule(cand, seeds, colours, wn)
         claims: Dict[str, List[str]] = {}
         for value, words in cand.items():
             for w in words:
@@ -177,7 +200,8 @@ def build(wn) -> dict:
                 other_colours = colours - {value}
                 if slot == "category" and any(p in colours for p in parts):
                     continue
-                if slot == "colour" and any(p in other_colours for p in parts):
+                if slot == "colour" and any(p in other_colours for p in parts) and not (
+                        len(parts) == 2 and parts[0] == value):       # "navy blue" names navy
                     continue
                 if slot == "colour" and any(p in categories or p + "s" in categories for p in parts):
                     continue

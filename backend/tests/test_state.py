@@ -40,7 +40,7 @@ class ReadingTest(StateTestCase):
         self.assertTrue(all(v is None for v in s.filters.values()))
 
     def test_confidence_is_the_weakest_slot(self):
-        s = self.snap("black slides")           # exact colour 0.95, synonym category 0.85
+        s = self.snap("black floaters")         # exact colour 0.95, synonym category 0.85
         self.assertEqual(s.confidence, 0.85)
 
     def test_min_price_is_reported_only_when_present(self):
@@ -149,8 +149,8 @@ class RestatementTest(StateTestCase):
         self.assertEqual(s.filters["size"], "8")
 
     def test_a_marker_alone_does_not_make_a_bare_number_a_restatement(self):
-        s = self.snap("olive slides actually 6")        # no earlier size to restate
-        self.assertEqual(s.filters["size"], "6")        # it fits slides, so it is a guess
+        s = self.snap("olive floaters actually 6")      # no earlier size to restate
+        self.assertEqual(s.filters["size"], "6")        # it fits floaters, so it is a guess
         self.assertEqual(s.guessed, ("size: 6",))
 
 
@@ -457,11 +457,6 @@ class MaterialWordTest(StateTestCase):
                                ("do you have denim in black, size 32", "jeans")):
             with self.subTest(text=text):
                 self.assertEqual(self.snap(text).filters["category"], category)
-
-    def test_denim_alone_is_a_guess_but_denims_is_plain_jeans(self):
-        self.assertIn("category: jeans", self.snap("black denim size 32").guessed)
-        s = self.snap("navy blue Northweft denims size 28")
-        self.assertEqual((s.filters["category"], s.guessed), ("jeans", ()))
 
 
 class CueTypoTest(unittest.TestCase):

@@ -47,23 +47,18 @@ def _flat(table: Dict[str, Sequence[str]]) -> List[str]:
 
 
 def entries() -> Dict[str, List[str]]:
-    """group name -> its phrases, read from the live tables."""
-    generated = lexicon._generated_phrases()
+    """group name -> its phrases, read from the live data and tables."""
+    def source(path):
+        data = lexicon.load_generated([path])
+        return [w for slot in data.values() for ws in slot.values() for w in ws]
 
-    def gen(slot, value_in=None):
-        return [p for p, s, v in generated if s == slot and (value_in is None or v in value_in)]
-
+    data_dir = BACKEND / "anticipatory" / "data"
+    gaps = lexicon.load_gaps()
     return {
-        "seed synonyms (category, colour, size)": (_flat(lexicon.CATEGORY_SYNONYMS)
-                                                   + _flat(lexicon.COLOUR_SYNONYMS)
-                                                   + _flat(lexicon.SIZE_SYNONYMS)),
-        "WordNet-generated words (generated_lexicon.json)": [
-            w for slot in ("category", "colour") for ws in lexicon.load_generated().get(slot, {}).values()
-            for w in ws],
-        "sandal words added later (sliders, slippers, chappal)": ["sliders", "slippers", "chappal"],
-        "shade names (SHADE_SYNONYMS)": _flat(lexicon.SHADE_SYNONYMS),
-        "shade + colour word (COLOUR_WORD_SHADES)": [p for p, s, _ in generated
-                                                     if s == "colour" and p.split()[-1] in lexicon._COLOUR_WORDS],
+        "WordNet-built words (generated_lexicon.json)": source(data_dir / "generated_lexicon.json"),
+        "Wikidata-built words (wikidata_lexicon.json)": source(data_dir / "wikidata_lexicon.json"),
+        "gap words kept by measurement (dictionary_gaps.json)": [
+            w for slot in gaps.values() for ws in slot.values() for w in ws],
         "not-a-size-after words (year, pairs...)": sorted(slots.NOT_A_SIZE_AFTER),
         "contrast words (but, so, same...)": sorted(state.CONTRAST_WORDS),
         "negation words and phrases": sorted(state.NEGATION_WORDS) + [" ".join(p) for p in state.NEGATION_PHRASES],
@@ -113,22 +108,14 @@ def _switches() -> List[Tuple[str, callable]]:
             return lambda: setattr(module, name, old)
         return apply
 
-    def sandal_extra():
-        table = lexicon.CATEGORY_SYNONYMS["sandals"]
-        saved = list(table)
-        table[:] = [p for p in table if p not in ("sliders", "slippers", "chappal")]
-        return lambda: table.__setitem__(slice(None), saved)
-
     def brand_mode():
         old = slots._correct_brands
         slots._correct_brands = lambda tokens, corrected, lex: (tokens, corrected)
         return lambda: setattr(slots, "_correct_brands", old)
 
     return [
-        ("WordNet-generated words", patch(lexicon, "load_generated", lambda path=None: {})),
-        ("sandal words added later", sandal_extra),
-        ("shade names", patch(lexicon, "SHADE_SYNONYMS", {})),
-        ("shade + colour word", patch(lexicon, "COLOUR_WORD_SHADES", {})),
+        ("WordNet and Wikidata words", patch(lexicon, "load_generated", lambda paths=None: {})),
+        ("gap words", patch(lexicon, "load_gaps", lambda path=None: {})),
         ("not-a-size-after", patch(slots, "NOT_A_SIZE_AFTER", frozenset())),
         ("contrast words", patch(state, "CONTRAST_WORDS", frozenset())),
         ("negation", patch(state, "NEGATION_WORDS", frozenset())),
