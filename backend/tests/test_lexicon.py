@@ -311,11 +311,11 @@ class TransliterationTest(unittest.TestCase):
         cls.lex = Lexicon(load_rows())
 
     def test_key_ignores_what_writers_vary(self):
-        from anticipatory.lexicon import transliteration_key
-        self.assertEqual(transliteration_key("neelaa"), transliteration_key("nila"))
-        self.assertEqual(transliteration_key("kaalaa"), transliteration_key("kala"))
-        self.assertEqual(transliteration_key("bhooraa"), transliteration_key("bhura"))
-        self.assertNotEqual(transliteration_key("neela"), transliteration_key("peela"))
+        from anticipatory.romanisation import romanisation_key
+        self.assertEqual(romanisation_key("neelaa"), romanisation_key("nila"))
+        self.assertEqual(romanisation_key("kaalaa"), romanisation_key("kala"))
+        self.assertEqual(romanisation_key("bhooraa"), romanisation_key("bhura"))
+        self.assertNotEqual(romanisation_key("neela"), romanisation_key("peela"))
 
     def test_other_spellings_find_the_listed_word(self):
         for spelt, listed in (("peelaa", "peela"), ("sunehree", "sunehri"), ("kaalii", "kaali")):
@@ -337,11 +337,11 @@ class TransliterationTest(unittest.TestCase):
 
     def test_colliding_keys_are_dropped(self):
         # no two listed words of different meaning may share a key
-        from anticipatory.lexicon import transliteration_key
+        from anticipatory.romanisation import romanisation_key
         seen = {}
         for key, entry in self.lex._table.items():
             if len(key) == 1 and entry.kind == "synonym":
-                seen.setdefault(transliteration_key(key[0]), set()).add((entry.slot, entry.value))
+                seen.setdefault(romanisation_key(key[0]), set()).add((entry.slot, entry.value))
         for key in self.lex._respell:
             self.assertEqual(len(seen[key]), 1, key)
 

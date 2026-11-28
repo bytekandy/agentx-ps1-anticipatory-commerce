@@ -27,7 +27,8 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from anticipatory.lexicon import Lexicon, transliteration_key  # noqa: E402
+from anticipatory.lexicon import Lexicon  # noqa: E402
+from anticipatory.romanisation import romanisation_key  # noqa: E402
 from anticipatory.tokens import english_words  # noqa: E402
 
 URL = "https://storage.googleapis.com/gresearch/dakshina/dakshina_dataset_v1.0.tar"
@@ -81,18 +82,18 @@ def load(root: Path):
 def key_check(natives, pairs, sentences) -> None:
     lexicon, english = Lexicon.from_catalogue(), english_words()
     variant_pairs = [(a, b) for rs in pairs.values() for a, b in itertools.combinations(sorted(rs), 2)]
-    merged = sum(1 for a, b in variant_pairs if transliteration_key(a) == transliteration_key(b))
+    merged = sum(1 for a, b in variant_pairs if romanisation_key(a) == romanisation_key(b))
     print(f"variant pairs of one Hindi word: {len(variant_pairs)}; merged by our key: {merged / len(variant_pairs):.1%}")
     listed = {k[0]: e for k, e in lexicon._table.items() if len(k) == 1 and e.kind == "synonym"
               and len(k[0]) >= 4 and (english.rank(k[0]) is None or english.rank(k[0]) > 20000)}
     by_key = collections.defaultdict(set)
     for word in listed:
-        by_key[transliteration_key(word)].add(word)
+        by_key[romanisation_key(word)].add(word)
     right = wrong = unknown = 0
     for word in set(natives) | set(sentences):
-        if len(word) < 4 or word in lexicon.known_words or transliteration_key(word) not in by_key:
+        if len(word) < 4 or word in lexicon.known_words or romanisation_key(word) not in by_key:
             continue
-        target = sorted(by_key[transliteration_key(word)])[0]
+        target = sorted(by_key[romanisation_key(word)])[0]
         if natives.get(word) and natives.get(target):
             right, wrong = right + bool(natives[word] & natives[target]), wrong + (not natives[word] & natives[target])
         else:

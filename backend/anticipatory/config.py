@@ -148,6 +148,8 @@ class SpellingConfig:
 
     # Edit costs: the channel model. Cheap edits are the common slips.
     cost_neighbour_key: float = 0.5   # pressed the key next to the right one
+    key_neighbour_distance: float = 1.3   # keys up to this far apart (in key widths) count as touching
+    key_far_distance: float = 3.3     # keys this far apart or more cost as much as any wrong letter
     cost_transposition: float = 0.6   # two letters swapped
     cost_doubled: float = 0.6         # a doubled letter typed once or three times
     cost_indel: float = 1.0           # any other letter added or left out

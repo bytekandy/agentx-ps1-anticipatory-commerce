@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
 
 from .config import DEFAULT_CONFIG, SpellingConfig, VocabConfig
+from .romanisation import romanisation_key
 from .grammar import AFTERTHOUGHT_WORDS, CORRECTION_MARKER_WORDS, PRICE_CEILING_CUES, SIZE_CUES
 from .sizes import SIZE_WORDS, read_size
 from .spelling import SpellingCorrector
@@ -152,20 +153,6 @@ def _spellings(parts: Sequence[str]) -> Set[Tuple[str, ...]]:
         keys.add(("-".join(parts),))
         keys.add(("".join(parts),))
     return keys
-
-
-# Romanised Hindi has no fixed spelling: neela, nila, neelaa, kaala, kaalaa, bhoora, chhota, chota.
-# The key drops what writers vary: long vowels are short, "chh" is "ch", "w" is "v", doubled
-# letters are single. Two spellings of one word share a key.
-_KEY_RULES = (("chh", "ch"), ("aa", "a"), ("ee", "i"), ("ii", "i"), ("oo", "u"), ("uu", "u"),
-              ("w", "v"))
-
-
-def transliteration_key(word: str) -> str:
-    word = word.lower()
-    for old, new in _KEY_RULES:
-        word = word.replace(old, new)
-    return re.sub(r"(.)\1+", r"\1", word)
 
 
 # ----------------------------------------------------------------------------- the lexicon
@@ -335,7 +322,7 @@ class Lexicon:
                 continue
             rank = english.rank(key[0])
             if rank is None or rank > HINDI_FORM_MAX_ENGLISH_RANK:
-                by_key[transliteration_key(key[0])][key[0]] = (entry.slot, entry.value)
+                by_key[romanisation_key(key[0])][key[0]] = (entry.slot, entry.value)
         return {k: sorted(words)[0] for k, words in by_key.items()
                 if len({meaning for meaning in words.values()}) == 1}
 
@@ -348,7 +335,7 @@ class Lexicon:
         rank = english_words().rank(text)
         if rank is not None and rank <= HINDI_FORM_MAX_ENGLISH_RANK:
             return None
-        return self._respell.get(transliteration_key(text))
+        return self._respell.get(romanisation_key(text))
 
     # -- queries -----------------------------------------------------------------------------
 

@@ -92,10 +92,10 @@ class CorrectionTest(CorrectorTestCase):
         self.assertIsNone(self.fix("bxxck"))
 
     def test_two_good_candidates_mean_we_do_not_know(self):
-        corrector = SpellingCorrector({"abcdq": 10.0, "abcdp": 10.0}, config=CFG)
-        self.assertIsNone(corrector.correct("abcdz"))       # z is far from both: a tie
-        corrector = SpellingCorrector({"abcdq": 10.0, "abcdp": 1000.0}, config=CFG)
-        self.assertEqual(corrector.correct("abcdz"), "abcdp")   # clearly the commoner word
+        corrector = SpellingCorrector({"xyzwq": 10.0, "xyzwp": 10.0}, config=CFG)
+        self.assertIsNone(corrector.correct("xyzw"))        # a missing last letter costs the same: a tie
+        corrector = SpellingCorrector({"xyzwq": 10.0, "xyzwp": 1000.0}, config=CFG)
+        self.assertEqual(corrector.correct("xyzw"), "xyzwp")    # clearly the commoner word
         corrector = SpellingCorrector({"abcde": 10.0, "abcdf": 10.0}, config=CFG)
         self.assertEqual(corrector.correct("abcdg"), "abcdf")   # g sits next to f, not to e
 
@@ -238,3 +238,33 @@ class BrandModeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class KeyboardDistanceTest(unittest.TestCase):
+    """The keyboard facts are a 26 x 26 distance table (data/keyboard_distance.tsv), not a hand list."""
+
+    def test_the_table_is_a_symmetric_26_by_26_matrix_with_a_zero_diagonal(self):
+        from anticipatory.keyboard import KEY_DISTANCE
+        self.assertEqual(len(KEY_DISTANCE), 26)
+        for a, row in KEY_DISTANCE.items():
+            self.assertEqual(len(row), 26)
+            self.assertEqual(row[a], 0.0)
+            for b, d in row.items():
+                self.assertAlmostEqual(d, KEY_DISTANCE[b][a], places=2)
+
+    def test_distances_follow_the_keyboard(self):
+        from anticipatory.keyboard import KEY_DISTANCE
+        self.assertLess(KEY_DISTANCE["a"]["s"], KEY_DISTANCE["a"]["d"])      # next door, then two along
+        self.assertLess(KEY_DISTANCE["q"]["w"], KEY_DISTANCE["q"]["p"])
+        self.assertGreater(KEY_DISTANCE["q"]["p"], 8.0)                      # opposite ends of the top row
+
+    def test_a_slip_costs_more_the_further_the_key(self):
+        from anticipatory.keyboard import slip_cost
+        costs = [slip_cost(b, "a", CFG) for b in ("s", "x", "d", "e", "g", "p")]
+        self.assertEqual(costs[0], CFG.cost_neighbour_key)                   # touching
+        self.assertEqual(costs[-1], CFG.cost_substitution)                   # far away
+        self.assertEqual(costs, sorted(costs))
+
+    def test_a_character_outside_the_table_costs_a_plain_substitution(self):
+        from anticipatory.keyboard import slip_cost
+        self.assertEqual(slip_cost("1", "a", CFG), CFG.cost_substitution)

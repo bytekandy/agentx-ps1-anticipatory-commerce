@@ -34,26 +34,10 @@ from dataclasses import replace
 from typing import Dict, FrozenSet, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 from .config import DEFAULT_CONFIG, SpellingConfig
+from .keyboard import neighbours, slip_cost
 from .tokens import EnglishWords, Token, english_words
 
-_ROWS = ("qwertyuiop", "asdfghjkl", "zxcvbnm")
-
-
-def _build_neighbours() -> Dict[str, FrozenSet[str]]:
-    """Keys next to each other on a QWERTY keyboard. Rows are staggered: a key touches the
-    ones left and right of it, two keys in the row above (same column and one to the right)
-    and two in the row below (same column and one to the left)."""
-    near: Dict[str, Set[str]] = {}
-    for r, row in enumerate(_ROWS):
-        for c, ch in enumerate(row):
-            around = {(r, c - 1), (r, c + 1), (r - 1, c), (r - 1, c + 1),
-                      (r + 1, c - 1), (r + 1, c)}
-            near[ch] = {_ROWS[r2][c2] for r2, c2 in around
-                        if 0 <= r2 < len(_ROWS) and 0 <= c2 < len(_ROWS[r2])}
-    return {ch: frozenset(s) for ch, s in near.items()}
-
-
-NEIGHBOURS = _build_neighbours()
+NEIGHBOURS = neighbours(DEFAULT_CONFIG.spelling)       # keys that touch, from the keyboard distance table
 
 
 def edit_cost(typed: str, word: str, cfg: SpellingConfig, limit: float) -> Optional[float]:
@@ -74,10 +58,8 @@ def edit_cost(typed: str, word: str, cfg: SpellingConfig, limit: float) -> Optio
             if i < n and j < m:
                 if typed[i] == word[j]:
                     sub = 0.0
-                elif typed[i] in NEIGHBOURS.get(word[j], ()):
-                    sub = cfg.cost_neighbour_key
                 else:
-                    sub = cfg.cost_substitution
+                    sub = slip_cost(typed[i], word[j], cfg)
                 d[i + 1][j + 1] = min(d[i + 1][j + 1], here + sub)
                 if i + 1 < n and j + 1 < m and typed[i] == word[j + 1] and typed[i + 1] == word[j]:
                     d[i + 2][j + 2] = min(d[i + 2][j + 2], here + cfg.cost_transposition)

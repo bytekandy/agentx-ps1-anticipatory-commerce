@@ -7,7 +7,7 @@ attested Hindi word first (so "kala" gives black before art).
 
 The reader (`slots._gloss_hindi`) takes the first meaning its English side can use and lets the
 existing English reader do the rest; nothing here knows what a colour or a category is. A spelling
-Dakshina never saw ("baarah") is looked up through the romanisation key (`transliteration_key`):
+Dakshina never saw ("baarah") is looked up through the romanisation key (`romanisation_key`):
 the most-used attested spelling with the same key ("barah") supplies the meanings.
 """
 from pathlib import Path
@@ -18,12 +18,12 @@ DEFAULT_PATH = Path(__file__).resolve().parent / "data" / "hinglish_dictionary.t
 
 class HinglishDictionary:
     def __init__(self, entries: Dict[str, Tuple[int, List[str]]]):
-        from .lexicon import transliteration_key
+        from .romanisation import romanisation_key
         self._entries = entries
-        self._key = transliteration_key
+        self._key = romanisation_key
         by_key: Dict[str, Tuple[int, str]] = {}
         for roman, (count, _) in entries.items():
-            k = transliteration_key(roman)
+            k = romanisation_key(roman)
             if k not in by_key or count > by_key[k][0]:
                 by_key[k] = (count, roman)
         self._by_key = {k: roman for k, (_, roman) in by_key.items()}

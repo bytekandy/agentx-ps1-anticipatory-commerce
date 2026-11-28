@@ -85,11 +85,11 @@ def variants(dakshina: Path) -> Dict[str, List[str]]:
                 natives[p[1].lower()].add(p[0])
                 roms[p[0]].add(p[1].lower())
     english = english_words()
-    from anticipatory.lexicon import transliteration_key
+    from anticipatory.romanisation import romanisation_key
 
     def close_to(spelling: str, canonical: str) -> bool:
         """One edit away, or the same romanisation key: a spelling of that word, not another word."""
-        return transliteration_key(spelling) == transliteration_key(canonical) or edit_distance(spelling, canonical) <= 1
+        return romanisation_key(spelling) == romanisation_key(canonical) or edit_distance(spelling, canonical) <= 1
 
     canonical = {w for ws in HINDI.values() for w in ws} | set(HALVES) | {PLUS_HALF, "sau", "hazaar"}
     claims: Dict[str, set] = collections.defaultdict(set)
