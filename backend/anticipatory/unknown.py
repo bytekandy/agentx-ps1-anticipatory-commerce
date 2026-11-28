@@ -71,6 +71,18 @@ def find_unresolved(reading: Reading, lexicon: Lexicon, config: Config = DEFAULT
                       if m.slot in ("category", "colour", "brand")}
     out: List[Unresolved] = []
 
+    def means_something(i: int) -> bool:
+        """A romanised Hindi word with an English meaning ("saste": cheap, "shaadi": wedding): a word,
+        not a name. Only a lowercase word that is no English word at all (brand names are in the
+        English list: nike, tata, zara) and whose first meaning is a real English word of another
+        spelling. A capitalised word in mid-sentence is never explained this way."""
+        dictionary = lexicon.hinglish
+        token = tokens[i]
+        if dictionary is None or token.raw[:1].isupper() or english.rank(token.text) is not None:
+            return False
+        meanings = dictionary.meanings(token.text)
+        return bool(meanings) and meanings[0] != token.text and english.rank(meanings[0]) is not None
+
     def plain(i: int) -> bool:
         """A word nothing explains: not understood by the lexicon, not in the shop's own text,
         not a function word, not a number."""
@@ -78,7 +90,7 @@ def find_unresolved(reading: Reading, lexicon: Lexicon, config: Config = DEFAULT
         return (i not in covered and text.isascii() and text.isalpha()
                 and len(text) >= cfg.min_length and text not in lexicon.known_words
                 and text not in cfg.brand_cues and text not in cfg.brand_postfix
-                and text not in lexicon.catalogue_words
+                and text not in lexicon.catalogue_words and not means_something(i)
                 and not english.is_stopword(text, cfg.stopword_rank)
                 and not _EXTRA_SIZE.match(text) and read_number(tokens, i) is None)
 

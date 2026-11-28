@@ -261,3 +261,32 @@ class ClosedSizeCueTest(UnknownTestCase):
 
     def test_a_cue_before_an_impossible_size_still_flags(self):
         self.assertTrue(self.flags("white dress size 14 Mehrin"))
+
+
+class HindiWordMeaningTest(UnknownTestCase):
+    """A romanised Hindi word with an English meaning is a word, not an unknown brand."""
+
+    def test_common_hindi_words_before_ka_ki_ke_are_not_brands(self):
+        for word in ("saste", "sardi", "garmi", "shaadi", "ghar", "subah", "behen", "chamde"):
+            with self.subTest(word=word):
+                self.assertEqual(self.labels(f"{word} ke liye black sneakers size 9"), [])
+
+    def test_a_hindi_word_the_dictionary_does_not_know_is_still_unresolved(self):
+        self.assertFlagged("pehenne ke liye black sneakers size 9", "brand", "pehenne")
+
+    def test_a_capitalised_word_is_never_explained_this_way(self):
+        self.assertFlagged("Saste ke liye black sneakers size 9", "brand", "Saste".lower())
+
+    def test_an_unsold_brand_is_still_flagged(self):
+        for brand in ("Nike", "Adidas", "Puma", "Gucci", "Tata", "Zara", "Reebok"):
+            with self.subTest(brand=brand):
+                self.assertTrue(self.labels(f"{brand} ke black sneakers size 9"), brand)
+
+    def test_a_made_up_lowercase_name_without_a_meaning_is_still_flagged(self):
+        self.assertTrue(self.labels("lumsy black sneakers size 9"))
+
+    def test_fillers_the_dictionary_explains_are_not_listed_any_more(self):
+        from anticipatory.lexicon import FILLER_WORDS
+        for word in ("kya", "liye", "chahiye", "dikhao", "milega", "mujhe", "kuch", "paas"):
+            self.assertNotIn(word, FILLER_WORDS)
+            self.assertEqual(self.labels(f"mujhe {word} black sneakers size 9"), [], word)

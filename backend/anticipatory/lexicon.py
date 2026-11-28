@@ -163,10 +163,11 @@ LATE_WORDS: FrozenSet[str] = frozenset({"and", "also", "aur", "plus", "oh", "add
 # take them for one ("mere liye dress", "uh, navy shirt"). A small closed class, like the cue sets.
 FILLER_WORDS: FrozenSet[str] = frozenset({
     "uh", "um", "umm", "hmm", "hm", "er", "erm", "ah", "ok", "okay", "yeah",
-    "gimme", "lemme", "wanna", "gonna", "gotta", "plz", "pls", "yo", "bro", "dude", "kindly", "hii",
-    "liye", "mere", "mujhe", "chahiye", "chahie", "dikhao", "dikha", "dikhana", "milega", "milegi",
-    "hai", "hain", "kya", "aapke", "aapka", "paas", "bhaiya", "bhai", "yaar", "na",
-    "wala", "wali", "wale", "ka", "ki", "ke", "ko", "se", "mein", "me", "baat", "kuch",
+    "gimme", "lemme", "wanna", "gonna", "gotta", "plz", "pls", "yo", "bro", "dude", "kindly",
+    # Hindi fillers the Hinglish dictionary cannot explain by meaning, and the short or English-looking
+    # ones the unknown-word rules never reach (the others, "kya", "liye", "chahiye", "dikhao"...,
+    # are explained by their English meaning, see `unknown.find_unresolved`):
+    "mere", "hai", "hain", "bhaiya", "na", "wala", "wali", "wale", "ka", "ki", "ke", "ko", "se", "mein", "me",
 })
 
 # ----------------------------------------------------------------------------- data types
