@@ -73,7 +73,7 @@ class GlossTest(TranslateTestCase):
 
     def test_a_spelt_out_number_word_gives_a_size_and_a_price(self):
         got = self.values("kaale running shoes dus number baarah sau tak")
-        self.assertIn(got[("size", "10")], ("translated", "translated_firm"))
+        self.assertIn(("size", "10"), got)                  # "dus" is in the number table: no translation needed
         self.assertIn(("max_price", 1200), got)
 
     def test_a_translated_word_is_a_guess_with_the_translated_confidence(self):

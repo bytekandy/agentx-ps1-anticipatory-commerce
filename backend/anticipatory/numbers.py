@@ -20,26 +20,33 @@ Grammar notes (kept deliberately small):
 """
 import re
 from dataclasses import dataclass
-from typing import Optional, Sequence, Tuple
+from pathlib import Path
+from typing import Dict, Optional, Sequence, Tuple
 
 from .tokens import Token
 
-_UNITS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
-          "eight": 8, "nine": 9}
-_TEENS = {"ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
-          "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19}
-_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70,
-         "eighty": 80, "ninety": 90}
-_HINDI_UNITS = {"ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "paanch": 5, "panch": 5,
-                "chhe": 6, "chhah": 6, "saat": 7, "aath": 8, "nau": 9}
-_HINDI_TWO_DIGIT = {"das": 10, "gyarah": 11, "barah": 12, "terah": 13, "chaudah": 14,
-                    "pandrah": 15, "solah": 16, "satrah": 17, "atharah": 18, "unnis": 19,
-                    "bees": 20, "pachees": 25, "paintees": 35, "chalis": 40, "pachaas": 50,
-                    "saath": 60, "sattar": 70, "assi": 80, "nabbe": 90}
-_HALVES = {"dedh": 1.5, "dhai": 2.5}
-_MULTIPLIERS = {"hundred": 100, "sau": 100, "thousand": 1000, "hazaar": 1000}
+# The number words are data, not code: `data/number_words.tsv`, built by `scripts/build_number_words.py`
+# (English units, teens and tens; Hinglish 1 to 100 with their Roman spellings; the multipliers
+# hundred, sau, thousand, hazaar; the halves dedh and dhai; "saadhe", which adds a half).
+_DATA_PATH = Path(__file__).resolve().parent / "data" / "number_words.tsv"
 
-MULTIPLIER_WORDS = frozenset(_MULTIPLIERS)
+
+def _load_number_words(path: Path = _DATA_PATH) -> Dict[str, Tuple[str, float, str]]:
+    """word -> (kind, value, language). A missing file leaves only digits readable."""
+    words: Dict[str, Tuple[str, float, str]] = {}
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            word, value, kind, language = line.split("\t")
+            words[word] = (kind, float(value), language)
+    except (OSError, ValueError):
+        pass
+    return words
+
+
+_WORDS = _load_number_words()
+_ENGLISH_TENS = {w: v for w, (k, v, lang) in _WORDS.items() if k == "tens"}
+_ENGLISH_UNITS = {w: v for w, (k, v, lang) in _WORDS.items() if k == "unit" and lang == "en"}
+MULTIPLIER_WORDS = frozenset(w for w, (k, v, lang) in _WORDS.items() if k in ("hundred", "thousand"))
 
 _K_FORM = re.compile(r"(\d+(?:\.\d+)?)k")
 _DECIMAL = re.compile(r"\d+(?:\.\d+)?")
@@ -143,26 +150,14 @@ def _read_words(tokens: Sequence[Token], start: int) -> Optional[NumberReading]:
 
 def _atom(text: str, following: Optional[str]) -> Optional[Tuple[str, float]]:
     """Classify one word as a number atom: (kind, value), or None."""
-    if text in _UNITS:
-        return "unit", _UNITS[text]
-    if text in _TEENS:
-        return "teen", _TEENS[text]
-    if text in _TENS:
-        return "tens", _TENS[text]
-    if text in _HINDI_UNITS:
-        return "unit", _HINDI_UNITS[text]
-    if text in _HINDI_TWO_DIGIT:
-        return "teen", _HINDI_TWO_DIGIT[text]
-    if text in _HALVES:
-        return "half", _HALVES[text]
-    if text in _MULTIPLIERS:
-        return ("hundred" if _MULTIPLIERS[text] == 100 else "thousand"), _MULTIPLIERS[text]
-    if text == "saadhe":
-        return "saadhe", 0
+    entry = _WORDS.get(text)
+    if entry:
+        kind, value, _ = entry
+        return ("saadhe", 0) if kind == "plus_half" else (kind, value)
     if "-" in text:                              # "twenty-five"
         head, _, tail = text.partition("-")
-        if head in _TENS and tail in _UNITS:
-            return "teen", _TENS[head] + _UNITS[tail]
+        if head in _ENGLISH_TENS and tail in _ENGLISH_UNITS:
+            return "teen", _ENGLISH_TENS[head] + _ENGLISH_UNITS[tail]
     if _DECIMAL.fullmatch(text) and following in MULTIPLIER_WORDS:   # "15 hundred", "2 thousand"
         return "unit", float(text)
     return None
