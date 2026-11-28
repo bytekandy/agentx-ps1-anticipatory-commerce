@@ -166,6 +166,7 @@ def _gloss_hindi(tokens: List[Token], lexicon: Lexicon) -> Tuple[List[Token], Di
         return tokens, {}
     english = english_words()
     out, glossed = list(tokens), {}
+    candidates = []                                    # words a meaning may still be found for
     for i, token in enumerate(tokens):
         text = token.text
         if (len(text) < 3 or not (text.isascii() and text.isalpha()) or text in lexicon.known_words
@@ -177,11 +178,23 @@ def _gloss_hindi(tokens: List[Token], lexicon: Lexicon) -> Tuple[List[Token], Di
             following = lexicon.lookup(tokens, i + 1) if i + 1 < len(tokens) else None
             if not (following and following.slot == "category"):
                 continue
+        candidates.append(i)
         meanings = dictionary.meanings(text)
         usable = [r for r in range(len(meanings)) if _usable(meanings, r, tokens, i, lexicon)]
         if usable and _agree(meanings, usable, lexicon):
             out[i] = replace(token, text=meanings[usable[0]])
             glossed[i] = _firm(meanings, usable, lexicon)
+    # A word that is a shade modifier in one of its meanings ("gehre" can be "dark"): read it when the
+    # word after it, already translated, makes a known phrase with it ("dark blue" is navy).
+    for i in candidates:
+        if i in glossed or i + 1 >= len(out):
+            continue
+        for meaning in dictionary.meanings(tokens[i].text):
+            phrase = lexicon.lookup([replace(tokens[i], text=meaning), out[i + 1]], 0)
+            if phrase and phrase.length == 2 and phrase.slot == "colour":
+                out[i] = replace(tokens[i], text=meaning)
+                glossed[i] = False
+                break
     return out, glossed
 
 

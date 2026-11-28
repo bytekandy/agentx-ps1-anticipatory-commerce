@@ -22,6 +22,10 @@ royal blue). Then rules throw out the noisy ones:
   * proper nouns, words with digits or apostrophes, and short words are dropped;
   * abstract "-ness" nouns ("blackness") and intensity phrases ("dark red", "light brown") are
     dropped: the shop has maroon next to red and tan next to brown, so "dark red" is not simply red;
+  * shade phrases are derived from the definitions themselves ("navy: a dark shade of blue" gives
+    "dark blue" for navy, "maroon: a dark purplish-red" gives "dark red", "pink: a light shade of red"
+    gives "light red"): see `shade_phrases`. A phrase two colours claim ("light brown": tan and beige)
+    is dropped;
   * `NOT_SOLD` lists garments WordNet files under a category that the shop does not sell as
     that category (a sari is not a dress), so they stay unknown instead of being answered wrongly.
 
@@ -34,6 +38,7 @@ Hindi and Hinglish words are NOT in WordNet and stay in the hand-written tables.
 """
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Dict, List, Set
@@ -105,6 +110,40 @@ def candidates(seeds, wn) -> Dict[str, Dict[str, Set[str]]]:
     return out
 
 
+# WordNet's colour senses of the two intensity adjectives: "dark" (used of colour) and "light"
+# (used of colour), with the adjectives WordNet lists as similar to them ("darkish", "pale", "palish").
+MODIFIER_SENSES = {"dark": "dark.a.02", "light": "light.a.02"}
+
+
+def modifier_words(wn) -> Dict[str, List[str]]:
+    out = {}
+    for name, sense in MODIFIER_SENSES.items():
+        synset = wn.synset(sense)
+        words = {l.name().lower() for s in [synset] + synset.similar_tos() for l in s.lemmas()}
+        out[name] = sorted(w for w in words if w.isalpha())
+    return out
+
+
+def shade_phrases(wn, colours, rows_colours) -> Dict[str, List[str]]:
+    """value -> phrases "<modifier> <colour>" read off the WordNet definition of each catalogue colour:
+    the definition holds an intensity word and another catalogue colour name."""
+    mods = modifier_words(wn)
+    claims: Dict[str, set] = {}
+    for value, (name, _) in colours.items():
+        words = set(re.findall(r"[a-z]+", wn.synset(name).definition().lower()))
+        for kind, forms in mods.items():
+            if kind in words:
+                for base in rows_colours - {value}:
+                    if base in words:
+                        for form in forms:
+                            claims.setdefault(f"{form} {base}", set()).add(value)
+    result: Dict[str, List[str]] = {}
+    for phrase, values in claims.items():
+        if len(values) == 1:                                   # two colours claiming it: ambiguous
+            result.setdefault(next(iter(values)), []).append(phrase)
+    return {v: sorted(ps) for v, ps in result.items()}
+
+
 def build(wn) -> dict:
     rows = load_rows()
     categories = {r["category"] for r in rows}
@@ -145,10 +184,13 @@ def build(wn) -> dict:
                 good.append(w)
             kept[value] = good
         result[slot] = kept
+    for value, phrases in shade_phrases(wn, COLOUR_SEEDS, colours).items():
+        result["colour"].setdefault(value, [])
+        result["colour"][value] = sorted(set(result["colour"][value]) | set(phrases))
     seeds = {"category": {k: v[0] for k, v in CATEGORY_SEEDS.items()},
              "colour": {k: v[0] for k, v in COLOUR_SEEDS.items()}}
     return {"source": "Princeton WordNet 3.0 through nltk, built by scripts/build_wordnet_lexicon.py",
-            "seeds": seeds, **result}
+            "seeds": seeds, "modifiers": modifier_words(wn), **result}
 
 
 def main() -> int:

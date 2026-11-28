@@ -207,14 +207,25 @@
    "tattletale gray",
    "tattletale grey"
   ],
-  "maroon": [],
-  "navy": [],
+  "maroon": [
+   "dark red",
+   "darkish red"
+  ],
+  "navy": [
+   "dark blue",
+   "darkish blue"
+  ],
   "olive": [
    "drab",
    "olive drab"
   ],
   "pink": [
    "coral",
+   "light red",
+   "pale red",
+   "palish red",
+   "pastel red",
+   "powdery red",
    "purplish pink",
    "salmon pink",
    "solferino",
@@ -245,6 +256,19 @@
    "greenish yellow",
    "lemon yellow",
    "orange yellow"
+  ]
+ },
+ "modifiers": {
+  "dark": [
+   "dark",
+   "darkish"
+  ],
+  "light": [
+   "light",
+   "pale",
+   "palish",
+   "pastel",
+   "powdery"
   ]
  },
  "seeds": {

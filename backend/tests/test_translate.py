@@ -115,6 +115,37 @@ class GlossTest(TranslateTestCase):
         self.assertNotIn(("colour", "green"), self.values("Pacevo ke hare sneakers", self.plain))
 
 
+class ShadeModifierTest(TranslateTestCase):
+    """"dark blue" is navy because WordNet defines navy as a dark shade of blue; nothing is typed."""
+
+    def colours(self, text):
+        return {(m.value, m.kind) for m in self.read(text) if m.slot == "colour"}
+
+    def test_a_dark_modifier_gives_the_dark_catalogue_colour(self):
+        self.assertEqual(self.colours("dark blue shirt"), {("navy", "generated")})
+        self.assertEqual(self.colours("dark red kurta"), {("maroon", "generated")})
+
+    def test_a_light_modifier_gives_the_light_catalogue_colour(self):
+        self.assertEqual(self.colours("light red kurta"), {("pink", "generated")})
+
+    def test_a_phrase_two_colours_claim_stays_the_plain_colour(self):
+        # tan and beige are both "a light brown": ambiguous, so "light brown" is read as brown
+        self.assertEqual(self.colours("light brown kurta"), {("brown", "exact")})
+
+    def test_other_shade_phrases_are_unchanged(self):
+        self.assertEqual(self.colours("deep blue shirt"), {("blue", "exact")})
+        self.assertEqual(self.colours("blue shirt"), {("blue", "exact")})
+
+    def test_a_hindi_word_whose_meaning_is_a_modifier_reads_before_a_colour(self):
+        # "gehre" lists "deep, close, intimate, secret, dark": only "dark" makes a phrase with "blue"
+        self.assertEqual(self.colours("gehre neele shirt"), {("navy", "translated")})
+
+    def test_a_shade_phrase_is_a_guess_never_an_early_commit(self):
+        for m in self.read("dark blue shirt"):
+            if m.slot == "colour":
+                self.assertLess(m.confidence, 0.85)
+
+
 class AgentTest(TranslateTestCase):
     def run_request(self, text, lex):
         agent = AnticipatoryAgent(InMemoryCatalog(self.rows), lexicon=lex)
