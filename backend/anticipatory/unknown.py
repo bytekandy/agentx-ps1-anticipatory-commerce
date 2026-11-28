@@ -35,7 +35,8 @@ from dataclasses import dataclass
 from typing import List, Optional, Set
 
 from .config import DEFAULT_CONFIG, Config
-from .lexicon import SIZE_CUES, Lexicon
+from .grammar import SIZE_CUES
+from .lexicon import Lexicon
 from .numbers import read_number
 from .slots import Reading
 from .tokens import EnglishWords, english_words
@@ -89,7 +90,7 @@ def find_unresolved(reading: Reading, lexicon: Lexicon, config: Config = DEFAULT
         text = tokens[i].text
         return (i not in covered and text.isascii() and text.isalpha()
                 and len(text) >= cfg.min_length and text not in lexicon.known_words
-                and text not in cfg.brand_cues and text not in cfg.brand_postfix
+                and text not in cfg.brand_introducers and text not in cfg.brand_followers
                 and text not in lexicon.catalogue_words and not means_something(i)
                 and not english.is_stopword(text, cfg.stopword_rank)
                 and not _EXTRA_SIZE.match(text) and read_number(tokens, i) is None)
@@ -114,12 +115,12 @@ def find_unresolved(reading: Reading, lexicon: Lexicon, config: Config = DEFAULT
 
         if plain(i):
             brand = None
-            if before and before.text in cfg.brand_cues and name_like(i):
+            if before and before.text in cfg.brand_introducers and name_like(i):
                 brand = f"after '{before.text}'"
-            elif after and after.text in cfg.brand_postfix and name_like(i):
+            elif after and after.text in cfg.brand_followers and name_like(i):
                 brand = f"before '{after.text}'"
             elif (before and token.raw[:1].isupper() and name_like(i)
-                  and before.text not in cfg.not_a_name_after):
+                  and before.text not in cfg.words_before_a_non_brand_name):
                 brand = "capitalised in mid-sentence"
             if brand:
                 out.append(Unresolved("brand", token.text, i, i + 1, brand))

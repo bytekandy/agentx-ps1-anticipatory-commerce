@@ -46,7 +46,7 @@ TAILS = ["for a wedding", "please", "for office", "if you have it", "need it thi
 HINDI_TAILS = ["chahiye", "hai kya?", "dikhao na", "chahiye please", "milega?"]
 FILLERS = ["uh", "um", "hmm", "ek"]
 
-PRICE_CUES = ["under", "below", "less than", "max", "not more than", "within", "budget",
+PRICE_CEILING_CUES = ["under", "below", "less than", "max", "not more than", "within", "budget",
               "up to", "upto", "no more than", "budget of", "cheaper than"]
 PRICE_CUE_WEIGHTS = [20, 14, 10, 10, 9, 8, 8, 5, 2, 3, 3, 1]
 
@@ -250,7 +250,7 @@ class Generator:
 
     def price_phrase(self, value: int) -> str:
         rng = self.rng
-        cue = rng.choices(PRICE_CUES, PRICE_CUE_WEIGHTS)[0]
+        cue = rng.choices(PRICE_CEILING_CUES, PRICE_CUE_WEIGHTS)[0]
         style = rng.choices(["digits", "comma", "rs", "k", "words", "hindi"],
                             [30, 20, 14, 14, 16, 6])[0]
         if style == "hindi" and value % 1000 == 0 and value // 1000 in HINDI_THOUSANDS:

@@ -3,8 +3,8 @@ import unittest
 from pathlib import Path
 
 from anticipatory.config import VocabConfig
-from anticipatory.lexicon import (HINDI_FORM_MAX_ENGLISH_RANK, CORRECTION_WORDS, LATE_WORDS, PRICE_CUES, SIZE_CUES, Lexicon,
-                                  load_rows)
+from anticipatory.grammar import AFTERTHOUGHT_WORDS, CORRECTION_MARKER_WORDS, PRICE_CEILING_CUES, SIZE_CUES
+from anticipatory.lexicon import HINDI_FORM_MAX_ENGLISH_RANK, Lexicon, load_rows
 from anticipatory.numbers import read_number
 from anticipatory.tokens import tokenize, tokenize_text
 
@@ -196,8 +196,8 @@ class SmallCatalogueTest(unittest.TestCase):
 class CueWordsTest(unittest.TestCase):
     def test_cue_words_are_not_slot_vocabulary(self):
         lex = Lexicon(load_rows())
-        words = set(SIZE_CUES) | set(CORRECTION_WORDS) | set(LATE_WORDS)
-        words |= {w for cue in PRICE_CUES for w in cue}
+        words = set(SIZE_CUES) | set(CORRECTION_MARKER_WORDS) | set(AFTERTHOUGHT_WORDS)
+        words |= {w for cue in PRICE_CEILING_CUES for w in cue}
         words -= {"cap"}        # a category that ends the cues "price cap" and "budget cap"; the
                                 # slot reader lets those cues claim it (see test_slots)
         for word in sorted(words):

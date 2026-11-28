@@ -186,10 +186,10 @@ class UnknownConfig:
 
     # Structure words, as the cue sets in the lexicon are. A word after a brand cue that nothing
     # explains and that looks like a name is an unknown brand.
-    brand_cues: Tuple[str, ...] = ("from", "by", "brand", "only")
-    brand_postfix: Tuple[str, ...] = ("brand", "ka", "ki", "ke", "wala", "wali")
+    brand_introducers: Tuple[str, ...] = ("from", "by", "brand", "only")
+    brand_followers: Tuple[str, ...] = ("brand", "ka", "ki", "ke", "wala", "wali")
     # A capitalised word after these is a day, an event or a place, not a brand ("for Diwali").
-    not_a_name_after: Tuple[str, ...] = ("for", "on", "this", "next", "at", "till", "until",
+    words_before_a_non_brand_name: Tuple[str, ...] = ("for", "on", "this", "next", "at", "till", "until",
                                          "before", "after", "every", "each", "during")
     # A name more common than this in English text is an ordinary word (days, months, cities:
     # friday is rank 914, december 384), not a brand (nike 5380, adidas 7266, puma 12123).

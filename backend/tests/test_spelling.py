@@ -173,7 +173,7 @@ class NoFalseCorrectionTest(CorrectorTestCase):
         import make_training_data as gen
         words = set()
         for pool in (gen.OPENERS, gen.HINDI_OPENERS, gen.TAILS, gen.HINDI_TAILS, gen.FILLERS,
-                     gen.PRICE_CUES, [m for m, _ in gen.MARKERS]):
+                     gen.PRICE_CEILING_CUES, [m for m, _ in gen.MARKERS]):
             for phrase in pool:
                 words.update(tokenize_text(phrase))
         self.assertEqual({(t.text, self.fix(t.text)) for t in words if self.fix(t.text)}, set())

@@ -51,9 +51,11 @@ class PhrasingTest(ScenarioTestCase):
     def test_possessive_brand(self):
         self.assertAnswers("can I see Loomsy's beige sneakers in size 10 please", LOOMSY_BEIGE_10)
 
-    def test_colloquial_opener_is_not_an_unknown_word(self):
-        _, agent = self.assertAnswers("gimme navy Urbanyx hoodies size M thanks", HOODIE_M)
-        self.assertEqual(agent.unresolved, [])
+    def test_a_colloquial_opener_is_an_unknown_word_that_is_dropped(self):
+        # there is no list of fillers: "gimme" is unknown, flagged, and dropped from the reading;
+        # the answer is right and no early commit goes to the wrong product
+        commits, agent = self.assertAnswers("gimme navy Urbanyx hoodies size M thanks", HOODIE_M)
+        self.assertEqual([u.text for u in agent.unresolved], ["gimme"])
 
     def test_number_words_and_hindi_english(self):
         self.assertAnswers("beige Loomsy sneakers size ten under three thousand", LOOMSY_BEIGE_10)

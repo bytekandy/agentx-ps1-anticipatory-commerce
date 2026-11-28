@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
 
 from .config import DEFAULT_CONFIG, SpellingConfig, VocabConfig
+from .grammar import AFTERTHOUGHT_WORDS, CORRECTION_MARKER_WORDS, PRICE_CEILING_CUES, SIZE_CUES
 from .sizes import SIZE_WORDS, read_size
 from .spelling import SpellingCorrector
 from .tokens import Token, english_words
@@ -49,44 +50,11 @@ HINDI_FORM_MAX_ENGLISH_RANK = COMMON_ENGLISH_RANK       # (old name, used by the
 _RESPELL_MIN_LENGTH = 4            # shorter words are too easily another word
 
 # ----------------------------------------------------------------------------- cue words
-# Plain data for later stages. Each is a set of normalised tokens or token tuples.
-
-# Words that introduce or follow a budget ("under 1500", "1500 tak", "within Rs. 1500").
-PRICE_CUES: FrozenSet[Tuple[str, ...]] = frozenset({
-    ("under",), ("below",), ("within",), ("max",), ("maximum",), ("upto",), ("up", "to"),
-    ("less", "than"), ("not", "more", "than"), ("no", "more", "than"), ("cheaper", "than"),
-    ("budget",), ("tak",), ("se", "kam"), ("ke", "andar"), ("rs",), ("rupees",), ("rupee",),
-    ("inr",),
-    # "cap" is also a category: these cues claim it ("price cap 2000" is a budget, not a cap)
-    ("price", "cap"), ("budget", "cap"), ("spending", "cap"),
-})
-
-# Words that mark the next or previous number as a size ("size 9", "UK 10", "32 waist").
-# "saiz" and "siz" are how "size" is often spelt in Hinglish; a typo-correction cannot reach them.
-SIZE_CUES: FrozenSet[str] = frozenset({"size", "sz", "uk", "number", "waist", "saiz", "siz"})
-
-# Words that often announce a correction (Stage 4 decides what they mean in context).
-CORRECTION_WORDS: FrozenSet[str] = frozenset({
-    "oops", "whoops", "sorry", "actually", "wait", "meant", "mean", "rather", "matlab",
-    "nahi", "nahin", "instead", "change", "scratch", "no", "correction", "ignore", "disregard",
-})
+# The closed classes of grammar words (price and size cues, correction and afterthought markers) are in
+# `grammar.py`. Only the weight a cue word gets in spelling correction stays here.
 
 # Prior weight of a cue word in spelling correction (catalogue words use their row counts).
 CUE_WORD_WEIGHT = 20.0
-
-# Words that often open an afterthought ("and in navy", "oh, and size M").
-LATE_WORDS: FrozenSet[str] = frozenset({"and", "also", "aur", "plus", "oh", "additionally"})
-
-# Hindi and English filler: they carry no product constraint, so the unknown-word detector must not
-# take them for one ("mere liye dress", "uh, navy shirt"). A small closed class, like the cue sets.
-FILLER_WORDS: FrozenSet[str] = frozenset({
-    "uh", "um", "umm", "hmm", "hm", "er", "erm", "ah", "ok", "okay", "yeah",
-    "gimme", "lemme", "wanna", "gonna", "gotta", "plz", "pls", "yo", "bro", "dude", "kindly",
-    # Hindi fillers the Hinglish dictionary cannot explain by meaning, and the short or English-looking
-    # ones the unknown-word rules never reach (the others, "kya", "liye", "chahiye", "dikhao"...,
-    # are explained by their English meaning, see `unknown.find_unresolved`):
-    "mere", "hai", "hain", "bhaiya", "na", "wala", "wali", "wale", "ka", "ki", "ke", "ko", "se", "mein", "me",
-})
 
 # ----------------------------------------------------------------------------- data types
 
@@ -236,16 +204,16 @@ class Lexicon:
         self._respell: Dict[str, str] = self._build_respell()
         self.known_words: FrozenSet[str] = frozenset(
             {w for key in self._table for w in key}
-            | {w for cue in PRICE_CUES for w in cue} | SIZE_CUES | CORRECTION_WORDS | LATE_WORDS
-            | FILLER_WORDS | SIZE_WORDS)
+            | {w for cue in PRICE_CEILING_CUES for w in cue} | SIZE_CUES | CORRECTION_MARKER_WORDS | AFTERTHOUGHT_WORDS
+            | SIZE_WORDS)
         self.catalogue_words: FrozenSet[str] = frozenset(
             w for r in rows for text in (r.get("title", ""), r.get("description", ""))
             for w in re.findall(r"[a-z]+", text.lower()))
         self.word_weights = self._word_weights(rows)
         # Cue words ("size", "under", "sorry") are corrected too: "saiz 10" is still a size. They
         # join the vocabulary with a small weight so a product word is never pulled towards them.
-        cue_words = ({w for cue in PRICE_CUES for w in cue} | SIZE_CUES | CORRECTION_WORDS
-                     | LATE_WORDS)
+        cue_words = ({w for cue in PRICE_CEILING_CUES for w in cue} | SIZE_CUES | CORRECTION_MARKER_WORDS
+                     | AFTERTHOUGHT_WORDS)
         weights = dict(self.word_weights)
         for w in cue_words:
             weights.setdefault(w, CUE_WORD_WEIGHT)

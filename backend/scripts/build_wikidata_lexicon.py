@@ -35,8 +35,9 @@ from typing import Dict, List, Set
 
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
-from anticipatory.lexicon import (CORRECTION_WORDS, LATE_WORDS, PRICE_CUES, SIZE_CUES, Lexicon,  # noqa: E402
-                                  load_rows)
+from anticipatory.grammar import (AFTERTHOUGHT_WORDS, CORRECTION_MARKER_WORDS, PRICE_CEILING_CUES,  # noqa: E402
+                                  SIZE_CUES)
+from anticipatory.lexicon import Lexicon, load_rows  # noqa: E402
 from anticipatory.tokens import tokenize_text  # noqa: E402
 from anticipatory.tokens import english_words  # noqa: E402
 
@@ -87,7 +88,7 @@ def build() -> dict:
     rows = load_rows()
     english = english_words()
     reader = Lexicon(rows, generated={}, hinglish=False)          # what the reader already understands
-    cues = ({w for cue in PRICE_CUES for w in cue} | SIZE_CUES | CORRECTION_WORDS | LATE_WORDS)
+    cues = ({w for cue in PRICE_CEILING_CUES for w in cue} | SIZE_CUES | CORRECTION_MARKER_WORDS | AFTERTHOUGHT_WORDS)
     candidates: Dict[str, Set[str]] = {}
     for value, items in CATEGORY_ITEMS.items():
         labels: Set[str] = set()

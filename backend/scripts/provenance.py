@@ -59,14 +59,12 @@ def entries() -> Dict[str, List[str]]:
         "Wikidata-built words (wikidata_lexicon.json)": source(data_dir / "wikidata_lexicon.json"),
         "gap words kept by measurement (dictionary_gaps.json)": [
             w for slot in gaps.values() for ws in slot.values() for w in ws],
-        "not-a-size-after words (year, pairs...)": sorted(slots.NOT_A_SIZE_AFTER),
-        "contrast words (but, so, same...)": sorted(state.CONTRAST_WORDS),
-        "negation words and phrases": sorted(state.NEGATION_WORDS) + [" ".join(p) for p in state.NEGATION_PHRASES],
-        "slot words (colour, brand... 'doesn't matter')": sorted(state.SLOT_WORDS),
-        "material words (denim)": sorted(state.MATERIAL_CATEGORY_WORDS),
-        "connector words (in, and, but...)": sorted(state.CONNECTORS),
-        "filler words (Hindi and English)": sorted(lexicon.FILLER_WORDS),
-        "correction words": sorted(lexicon.CORRECTION_WORDS),
+        "not-a-size-after words (year, pairs...)": sorted(slots.UNITS_THAT_ARE_NOT_SIZES),
+        "contrast words (but, so, same...)": sorted(state.VALUE_CONTRAST_WORDS),
+        "negation words and phrases": sorted(state.EXCLUSION_WORDS) + [" ".join(p) for p in state.EXCLUSION_PHRASES],
+        "slot words (colour, brand... 'doesn't matter')": sorted(state.FILTER_NAME_WORDS),
+        "connector words (in, and, but...)": sorted(state.ANNOUNCING_CONNECTORS),
+        "correction words": sorted(lexicon.CORRECTION_MARKER_WORDS),
     }
 
 
@@ -116,12 +114,11 @@ def _switches() -> List[Tuple[str, callable]]:
     return [
         ("WordNet and Wikidata words", patch(lexicon, "load_generated", lambda paths=None: {})),
         ("gap words", patch(lexicon, "load_gaps", lambda path=None: {})),
-        ("not-a-size-after", patch(slots, "NOT_A_SIZE_AFTER", frozenset())),
-        ("contrast words", patch(state, "CONTRAST_WORDS", frozenset())),
-        ("negation", patch(state, "NEGATION_WORDS", frozenset())),
-        ("slot words", patch(state, "SLOT_WORDS", {})),
-        ("material words (denim)", patch(state, "MATERIAL_CATEGORY_WORDS", frozenset())),
-        ("connector wait", patch(state, "CONNECTORS", frozenset())),
+        ("not-a-size-after", patch(slots, "UNITS_THAT_ARE_NOT_SIZES", frozenset())),
+        ("contrast words", patch(state, "VALUE_CONTRAST_WORDS", frozenset())),
+        ("negation", patch(state, "EXCLUSION_WORDS", frozenset())),
+        ("slot words", patch(state, "FILTER_NAME_WORDS", {})),
+        ("connector wait", patch(state, "ANNOUNCING_CONNECTORS", frozenset())),
         ("brand spelling mode", brand_mode),
     ]
 
