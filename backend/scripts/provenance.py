@@ -30,7 +30,9 @@ from anticipatory import lexicon, slots, state  # noqa: E402
 SETS = (("dev", BACKEND / "dev.jsonl"),
         ("dev_extra", BACKEND / "data" / "dev_extra.jsonl"),
         ("dev_blind", BACKEND / "data" / "dev_blind.jsonl"),
-        ("dev_brutal", BACKEND / "data" / "dev_brutal.jsonl"))
+        ("dev_brutal", BACKEND / "data" / "dev_brutal.jsonl"),
+        ("hn", BACKEND / "data" / "dev_hn.jsonl"),
+        ("hb", BACKEND / "data" / "dev_hb.jsonl"))
 
 
 def load(path: Path) -> List[dict]:

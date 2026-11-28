@@ -310,10 +310,15 @@ class Lexicon:
     def __init__(self, rows: Iterable[Dict[str, str]], config: Optional[VocabConfig] = None,
                  spelling: Optional[SpellingConfig] = None,
                  learned: Optional[Dict[str, Tuple[str, str]]] = None,
-                 generated: Optional[Dict[str, Dict[str, List[str]]]] = None):
+                 generated: Optional[Dict[str, Dict[str, List[str]]]] = None,
+                 hinglish: object = "auto"):
         """`generated` are WordNet-built synonyms; None loads the shipped file, {} uses none."""
         rows = list(rows)
         self._generated = load_generated() if generated is None else generated
+        if hinglish == "auto":
+            from .translate import HinglishDictionary
+            hinglish = HinglishDictionary.load()
+        self.hinglish = hinglish or None            # romanised Hindi -> English (translate.py)
         self.config = config or DEFAULT_CONFIG.vocab
         self.categories: FrozenSet[str] = frozenset(r["category"] for r in rows)
         self.colours: FrozenSet[str] = frozenset(r["colour"] for r in rows)

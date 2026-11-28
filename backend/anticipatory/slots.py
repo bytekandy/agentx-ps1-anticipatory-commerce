@@ -25,9 +25,9 @@ from dataclasses import dataclass, replace
 from typing import Dict, FrozenSet, List, Optional, Sequence, Tuple
 
 from .config import DEFAULT_CONFIG, Config
-from .lexicon import PRICE_CUES, SIZE_CUES, Lexicon
+from .lexicon import CORRECTION_WORDS, LATE_WORDS, PRICE_CUES, SIZE_CUES, Lexicon
 from .numbers import NumberReading, read_number
-from .tokens import Token, english_words
+from .tokens import Token, english_words, tokenize_text
 
 SLOTS = ("category", "colour", "brand", "size", "max_price", "min_price")
 
@@ -105,6 +105,78 @@ def _respell_hindi(tokens: List[Token], lexicon: Lexicon) -> List[Token]:
     return out
 
 
+def _usable(meanings: List[str], rank: int, tokens: Sequence[Token], i: int, lexicon: Lexicon) -> bool:
+    """Can the English reader use this meaning (the `rank`-th of the word's meanings) here?
+
+    A colour, category or number word: any of the word's first meanings. A letter size ("small")
+    only beside a size cue, as in English ("thoda" is "a little", not a size). A correction or
+    afterthought word ("wait") only as the word's FIRST meaning: "toh" lists "actually" fourth, and
+    a wrong marker holds back a right commit."""
+    word = meanings[rank]
+    word_tokens = tokenize_text(word)
+    if len(word_tokens) != 1:
+        return False
+    if word in CORRECTION_WORDS or word in LATE_WORDS:
+        return rank == 0
+    if read_number(word_tokens, 0) is not None:
+        return True
+    match = lexicon.lookup(word_tokens, 0)
+    if not (match and match.length == 1):
+        return False
+    if match.slot == "size":
+        near = [tokens[j].text for j in (i - 1, i + 1) if 0 <= j < len(tokens)]
+        return any(t in SIZE_CUES for t in near)
+    return True
+
+
+def _gloss_hindi(tokens: List[Token], lexicon: Lexicon) -> Tuple[List[Token], FrozenSet[int]]:
+    """Replace a romanised Hindi word nothing explains by the first English meaning the English
+    reader can use ("neela" blue, "dus" ten); the reader then stitches the meanings as usual.
+
+    Only a word the lexicon and the catalogue do not know, not a capitalised name in mid-sentence
+    (a brand). A word that is also common English ("hare", "pile") counts only right before a
+    category word ("hare sneakers"), where the English sense makes no sense."""
+    dictionary = lexicon.hinglish
+    if dictionary is None:
+        return tokens, frozenset()
+    english = english_words()
+    out, glossed = list(tokens), set()
+    for i, token in enumerate(tokens):
+        text = token.text
+        if (len(text) < 3 or not (text.isascii() and text.isalpha()) or text in lexicon.known_words
+                or text in lexicon.catalogue_words or (i > 0 and token.raw[:1].isupper())
+                or read_number([token], 0) is not None):         # a number word the reader has
+            continue
+        rank = english.rank(text)
+        if rank is not None and rank <= 20_000:
+            following = lexicon.lookup(tokens, i + 1) if i + 1 < len(tokens) else None
+            if not (following and following.slot == "category"):
+                continue
+        meanings = dictionary.meanings(text)
+        for rank, meaning in enumerate(meanings):
+            if _usable(meanings, rank, tokens, i, lexicon):
+                out[i] = replace(token, text=meaning)
+                glossed.add(i)
+                break
+    return out, frozenset(glossed)
+
+
+def _mark_translated(mentions: List[SlotMention], glossed: FrozenSet[int],
+                     config: Config) -> List[SlotMention]:
+    """A mention built from a translated word is a guess: lower confidence, and (state.py) never an
+    early commit."""
+    if not glossed:
+        return mentions
+    marked = [replace(m, kind="translated", confidence=min(m.confidence, config.vocab.confidence_translated))
+              if any(i in glossed for i in range(m.start, m.end)) else m for m in mentions]
+    # A translated category fills an empty category slot only. Category words are the ones that are
+    # also ordinary words in another sense ("dekhe", saw, has the meaning "watch"), so a translation
+    # must never replace a category the request already named.
+    floor = config.state.min_belief_confidence
+    named = any(m.slot == "category" and m.kind != "translated" and m.confidence >= floor for m in marked)
+    return [m for m in marked if not (named and m.slot == "category" and m.kind == "translated")]
+
+
 def _correct_brands(tokens: List[Token], corrected: FrozenSet[int],
                     lexicon: Lexicon) -> Tuple[List[Token], FrozenSet[int]]:
     """Brand mode: a capitalised word the lexicon cannot place, long enough and not a common
@@ -148,6 +220,7 @@ def read_words(tokens: Sequence[Token], lexicon: Lexicon, config: Config = DEFAU
     mentions: List[SlotMention] = []
     tokens = _drop_possessives(tokens, lexicon)
     tokens = _respell_hindi(tokens, lexicon)
+    tokens, glossed = _gloss_hindi(tokens, lexicon)
     tokens, corrected = lexicon.corrector.correct_tokens(tokens)
     tokens, corrected = _correct_brands(tokens, corrected, lexicon)
     corrected_tokens = tuple(tokens)
@@ -175,6 +248,7 @@ def read_words(tokens: Sequence[Token], lexicon: Lexicon, config: Config = DEFAU
             i += reading.length
             continue
         i += 1
+    mentions = _mark_translated(mentions, glossed, config)
     return Reading(corrected_tokens, corrected, tuple(mentions))
 
 
