@@ -254,3 +254,25 @@ class ExamplesAndResultsTest(ServiceTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SearchLimitServiceTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.service = StreamService()
+
+    def test_a_limit_of_zero_means_no_early_commit(self):
+        events = self.service.run(["beige", "Loomsy", "sneakers", "size", "10", "under", "4000", "please"],
+                                  max_wasted_searches=0)
+        self.assertFalse(any(e.get("commit") for e in events if e["type"] == "word"))
+        self.assertEqual(events[-1]["searches"], 1)
+
+    def test_no_limit_commits_early(self):
+        events = self.service.run(["beige", "Loomsy", "sneakers", "size", "10", "under", "4000", "please"])
+        self.assertTrue(any(e.get("commit") for e in events if e["type"] == "word"))
+
+    def test_a_bad_limit_is_refused(self):
+        for bad in (-1, 11):
+            with self.assertRaises(ServiceError) as caught:
+                self.service.run(["black"], max_wasted_searches=bad)
+            self.assertEqual(caught.exception.code, "bad_search_limit")
