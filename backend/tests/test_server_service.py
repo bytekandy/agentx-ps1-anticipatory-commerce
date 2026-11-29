@@ -305,5 +305,31 @@ class UploadTest(ServiceTestCase):
         self.assertError(404, "no_upload", StreamService().examples, "upload")
 
 
+class CatalogueSearchTest(ServiceTestCase):
+    def test_typing_part_of_words_finds_the_products(self):
+        page = self.service.catalogue("snea black", limit=5)
+        self.assertGreater(page["total"], 0)
+        for product in page["items"]:
+            self.assertIn("sneakers", product["category"])
+            self.assertEqual(product["colour"], "black")
+
+    def test_no_query_lists_everything_and_nonsense_finds_nothing(self):
+        self.assertEqual(self.service.catalogue("")["total"], 1074)
+        self.assertEqual(self.service.catalogue("zzzqq")["total"], 0)
+
+    def test_a_stray_word_does_not_empty_the_list_and_paging_works(self):
+        page = self.service.catalogue("black running shoes size 9", limit=3)
+        self.assertGreater(page["total"], 3)
+        self.assertEqual(page["items"][0]["colour"], "black")
+        second = self.service.catalogue("black running shoes size 9", limit=3, offset=3)
+        self.assertNotEqual([p["product_id"] for p in page["items"]], [p["product_id"] for p in second["items"]])
+
+    def test_info_names_the_uploaded_file(self):
+        service = StreamService()
+        self.assertIsNone(service.info()["upload"])
+        service.upload("mine.jsonl", "black cap")
+        self.assertEqual(service.info()["upload"], {"name": "mine.jsonl", "requests": 1})
+
+
 if __name__ == "__main__":
     unittest.main()

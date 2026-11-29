@@ -98,6 +98,7 @@ nothing.
 | `GET /api/replay?text=...` or `?example=dev-0006` | Stream a whole request as server-sent events. Also `agent=`, `max_wasted_searches=` (0 to 10, see below) and `delay_ms=` (default 400, capped at 2000) | `200` event stream |
 | `GET /api/examples?set=dev&tag=correction&limit=50&offset=0` | List dev or dev_extra requests (`set`: `dev`, `dev_extra`; `tag` optional, `plain` allowed) | `200` list |
 | `GET /api/examples/{id}` | One example with its gold answer | `200` detail |
+| `GET /api/catalogue?q=snea+black&limit=50&offset=0` | Search the shop's products as you type: every word typed must start a word of the product (a word that starts no product word, such as "size", is ignored; title, brand, category, colour, size, price, description); title-side matches rank first, then cheaper. If no product matches every word, the ones matching most words are shown. No `q` lists the catalogue by id. `limit` is capped at 500 | `200` page of products |
 | `POST /api/upload` | Keep a test file in memory as the set `upload` (body `{"name", "data"}`, `data` is the file text in dev.jsonl format, up to 5 MB and 2,000 requests). It is then listed with `GET /api/examples?set=upload`, replayed and scored with `example=upload:<id>`, and scored whole with `GET /api/results/upload` | `200` upload summary |
 | `GET /api/results/{set}` | The committed results of the final agent on a set, summarised with the kit's scorer, with the kit baseline | `200` results |
 | `WS /api/ws?agent=hybrid&request_id=abc` | Live, pushed (section 7) | upgrade |

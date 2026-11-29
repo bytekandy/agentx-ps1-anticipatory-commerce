@@ -160,6 +160,11 @@ def create_app(service: Optional[StreamService] = None, settings: Settings = Set
         return list(service.replay(text=text, example=example, agent=agent,
                                    max_wasted_searches=max_wasted_searches))
 
+    @api.get("/catalogue", response_model=models.CataloguePage, tags=["examples"],
+             summary="Search the shop's products by typing (every word typed must start a word of the product)")
+    def catalogue(q: str = "", limit: int = 50, offset: int = 0):
+        return service.catalogue(q, limit, offset)
+
     @api.post("/upload", response_model=models.UploadResult, tags=["examples"],
               summary="Keep a test file (dev.jsonl format) so it can be listed, replayed and scored")
     def upload(body: models.UploadRequest):

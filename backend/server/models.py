@@ -127,6 +127,13 @@ class RunRequest(BaseModel):
                     "searches, plus any the final check needs to relax a failing search.")
 
 
+class CataloguePage(BaseModel):
+    query: str
+    total: int
+    offset: int
+    items: List[Product]
+
+
 class UploadRequest(BaseModel):
     """A test file to keep for this server run: `data` is the file's text."""
     name: str = Field(description="The file name, shown back to the person")
@@ -173,6 +180,7 @@ class Info(BaseModel):
     default_agent: str
     products: int
     datasets: Dict[str, int]
+    upload: Optional[Dict[str, Any]] = Field(None, description="The uploaded test file, {name, requests}, or null")
     break_even_risk: float
     limits: Limits
     python: str

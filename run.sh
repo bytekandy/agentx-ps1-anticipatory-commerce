@@ -1,8 +1,19 @@
 #!/usr/bin/env bash
-# Run the whole app with one command: the backend API and the web page, connected.
+# The one front door: run the whole app, or any of the project's tools, with their own options.
 # macOS, Linux, or Git Bash / WSL on Windows. On macOS you can also double-click start.command.
 #
-#   ./run.sh                     set up if needed, start both, open the page in your browser
+#   ./run.sh [serve]             set up if needed, start the API and the page, open it in your browser (default)
+#   ./run.sh evaluate [options]  the organisers' scorer, with its options: --agent FILE (default: our agent.py),
+#                                --data FILE, --limit N, --log FILE, --no-baseline
+#   ./run.sh search WORDS        the kit's catalogue search: ./run.sh search black running shoes
+#   ./run.sh ask "request" [options]    one request in the terminal, word by word, with what the agent made of each
+#   ./run.sh listen [options]    speak a request in the terminal (installs the speech package and model first)
+#   ./run.sh report [options]    regenerate backend/outputs/ (results and report.md) for all five sets
+#   ./run.sh test [options]      the test suite (python -m unittest options, e.g. tests.test_slots)
+#   (agent.py takes no options: it is the adapter evaluate.py loads. `./run.sh evaluate --agent agent_heuristic.py`
+#   picks another one; `--agent file.py:ClassName` works too.)
+#
+# Options for serving:
 #   ./run.sh --voice             also install the speech package and model, so the microphone works in any browser
 #   ./run.sh --backend-port 9000 --frontend-port 3000      other ports (--port is the backend's)
 #   ./run.sh --no-browser        do not open a browser
@@ -13,9 +24,40 @@
 # server packages into it. Ctrl-C stops both.
 set -euo pipefail
 
+caller_dir="$PWD"          # tools run from here, so a path you type means what you typed
 cd "$(dirname "${BASH_SOURCE[0]}")"
+root="$PWD"
 
 die() { echo "error: $*" >&2; exit 1; }
+# A tool instead of the app: set up, then run it with the options it was given, untouched.
+tool="${1:-}"
+case "$tool" in
+    evaluate|search|ask|listen|report|test)
+        shift
+        setup_flags=(--setup-only); [ "$tool" = listen ] && setup_flags+=(--voice)
+        ./backend/setup.sh "${setup_flags[@]}" >/dev/null
+        py="$root/backend/.venv/bin/python"; [ -x "$root/backend/.venv/Scripts/python.exe" ] && py="$root/backend/.venv/Scripts/python.exe"
+        case "$tool" in
+            evaluate)
+                cd "$caller_dir"
+                # an agent given as a bare file name is looked for next to evaluate.py, as `--agent agent.py` is documented
+                case " $* " in *" --agent "*|*" --agent="*) ;; *) set -- --agent "$root/backend/agent.py" "$@" ;; esac
+                args=(); prev=""
+                for a in "$@"; do
+                    if [ "$prev" = "--agent" ] && [ ! -e "$a" ] && [ -e "$root/backend/${a%%:*}" ]; then a="$root/backend/$a"; fi
+                    args+=("$a"); prev="$a"
+                done
+                exec "$py" -W ignore "$root/backend/evaluate.py" "${args[@]}" ;;
+            search) cd "$caller_dir"; exec "$py" -W ignore "$root/backend/search.py" "$@" ;;
+            ask) cd "$caller_dir"; exec "$py" -W ignore "$root/backend/scripts/ask.py" "$@" ;;
+            listen) cd "$caller_dir"; exec "$py" -W ignore "$root/backend/scripts/listen.py" "$@" ;;
+            report) cd "$caller_dir"; exec "$py" -W ignore "$root/backend/scripts/report.py" "$@" ;;
+            test) cd "$root/backend"; [ $# -gt 0 ] || set -- discover -s tests -t .
+                  exec "$py" -W ignore -m unittest "$@" ;;
+        esac ;;
+    serve) shift ;;
+esac
+
 backend_port="${BACKEND_PORT:-8765}"
 frontend_port="${FRONTEND_PORT:-5173}"
 voice_flag=()

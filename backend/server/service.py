@@ -170,9 +170,14 @@ class StreamService:
 
     # -- information ------------------------------------------------------------------------
 
+    def catalogue(self, query: str = "", limit: int = 50, offset: int = 0) -> Dict[str, Any]:
+        limit = max(1, min(limit, self.limits.max_examples))
+        return self.directory.search(query[:200], limit, offset)
+
     def info(self) -> Dict[str, Any]:
         return {"version": VERSION, "agents": list(AGENT_NAMES), "default_agent": "hybrid",
                 "products": len(self.directory),
+                "upload": {"name": self._upload["name"], "requests": len(self._upload["ids"])} if self._upload else None,
                 "datasets": {name: len(self._load_set(name)) for name in DATASETS},
                 "break_even_risk": round(break_even_risk(self.config.policy.words_saved_assumed,
                                                          self.config), 4),

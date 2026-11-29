@@ -332,6 +332,13 @@ async function loadExamples() {
 // A test file such as the organisers may hand over (dev.jsonl format: one JSON object per line with words or text and,
 // to be scored, target; or a JSON array of those; or plain text, one request per line). The server keeps it in memory
 // as the set "upload", so it is listed, replayed and scored like the built-in sets, with the kit's own scorer.
+function addUploadOption(name, choose) {                       // the file shows in both lists: the samples and Results
+  for (const sel of [$("sampleset"), $("set")]) {
+    let opt = sel.querySelector('option[value="upload"]');
+    if (!opt) { opt = document.createElement("option"); opt.value = "upload"; sel.appendChild(opt); }
+    opt.textContent = "your file: " + name; if (choose) sel.value = "upload";
+  }
+}
 $("upload").addEventListener("click", () => $("uploadfile").click());
 $("uploadfile").addEventListener("change", async () => {
   const file = $("uploadfile").files[0]; if (!file) return;
@@ -342,11 +349,7 @@ $("uploadfile").addEventListener("change", async () => {
                                                body: JSON.stringify({name: file.name, data: await file.text()})});
     const body = await r.json();
     if (!r.ok) { say(body.error ? body.error.message : "The server refused the file."); return; }
-    for (const sel of [$("sampleset"), $("set")]) {
-      let opt = sel.querySelector('option[value="upload"]');
-      if (!opt) { opt = document.createElement("option"); opt.value = "upload"; sel.appendChild(opt); }
-      opt.textContent = "your file: " + body.name; sel.value = "upload";
-    }
+    addUploadOption(body.name, true);
     $("uploadfile").value = ""; await loadExamples();
     say(`${body.requests} requests kept, ${body.scorable} with a target (scored).` + (body.skipped.length ? ` ${body.skipped.length} lines had no words.` : "") + " Open Results to score the whole file.");
   } catch (_) { say("Could not upload (is the server running?)."); }
@@ -374,6 +377,26 @@ $("resultsbtn").addEventListener("click", () => { $("resultsdlg").showModal(); l
 $("closedlg").addEventListener("click", () => $("resultsdlg").close());
 $("resultsdlg").addEventListener("click", e => { if (e.target === $("resultsdlg")) $("resultsdlg").close(); });
 
+/* the catalogue: search the shop's products by typing */
+let catTimer = null, catShown = 0;
+async function loadCatalogue(more) {
+  const q = $("catq").value.trim(), box = $("cattable");
+  try {
+    const page = await (await fetch(url("/api/catalogue", {q, limit: 100, offset: more ? catShown : 0}))).json();
+    if (!page.items) throw new Error();
+    if (!more) { box.innerHTML = '<div class="prow head"><span>Id</span><span>Product</span><span>Brand</span><span>Category</span><span>Colour</span><span>Size</span><span class="n">Price</span></div>'; catShown = 0; }
+    box.insertAdjacentHTML("beforeend", page.items.map(p => `<div class="prow" title="${esc(p.description)}"><span>${esc(p.product_id)}</span><span class="t">${esc(p.title)}</span><span>${esc(p.brand)}</span><span>${esc(p.category)}</span><span>${esc(p.colour)}</span><span>${esc(p.size || "")}</span><span class="n">${rupees(p.price)}</span></div>`).join(""));
+    catShown += page.items.length;
+    $("catcount").textContent = page.total ? `${catShown} of ${page.total} products` + (q ? ` for "${q}"` : "") : `No product matches "${q}".`;
+    $("catmore").hidden = catShown >= page.total;
+  } catch (_) { $("catcount").textContent = "Could not load the catalogue (is the server running?)."; }
+}
+$("catq").addEventListener("input", () => { clearTimeout(catTimer); catTimer = setTimeout(() => loadCatalogue(false), 120); });
+$("catmore").addEventListener("click", () => loadCatalogue(true));
+$("catbtn").addEventListener("click", () => { $("catdlg").showModal(); if (!$("cattable").children.length) loadCatalogue(false); $("catq").focus(); });
+$("closecat").addEventListener("click", () => $("catdlg").close());
+$("catdlg").addEventListener("click", e => { if (e.target === $("catdlg")) $("catdlg").close(); });
+
 /* light and dark: the choice is remembered in this browser */
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
@@ -384,4 +407,4 @@ $("themebtn").addEventListener("click", () => setTheme(document.documentElement.
 try { setTheme(localStorage.getItem("theme") === "light" ? "light" : "dark"); } catch (_) { setTheme("dark"); }
 
 reset(); loadExamples();
-fetch(url("/api/info")).then(r => r.json()).then(i => { info = i; }).catch(() => {});
+fetch(url("/api/info")).then(r => r.json()).then(i => { info = i; if (i.upload) addUploadOption(i.upload.name, false); }).catch(() => {});

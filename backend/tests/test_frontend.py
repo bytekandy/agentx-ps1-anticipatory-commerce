@@ -61,6 +61,11 @@ class SamplesPopupTest(unittest.TestCase):
         self.assertIn('id="uploadfile"', HTML)
         self.assertIn("/api/upload", JS)
 
+    def test_the_catalogue_browser_is_in_the_page(self):
+        self.assertIn('id="catbtn"', HTML)
+        self.assertIn('id="catq"', HTML)
+        self.assertIn("/api/catalogue", JS)
+
     def test_a_second_click_on_the_mic_pauses_without_answering(self):
         self.assertIn("Paused.", JS)
         self.assertIn("stopVoice(false)", JS)
