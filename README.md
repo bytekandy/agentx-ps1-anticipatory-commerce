@@ -66,7 +66,7 @@ python backend/scripts/listen.py --download          # once: a 37 MB Indian-Engl
 python backend/scripts/listen.py                     # speak; 2 seconds of silence end the request (--pause 3 for longer)
 ```
 
-Short breaths inside a request do not end it. The recogniser is limited to the shop's words (colours, categories, numbers, price and size cues); `--open-vocabulary` turns that off. **Known limit:** the small speech model has no pronunciation for the 18 shop brand names (Loomsy, Pacevo, Strydo...), so a spoken brand is not understood; say the colour, the product, the size and the budget, or type the brand. Words the agent cannot use get "I did not understand anything I can search for" and no answer.
+Short breaths inside a request do not end it. The recogniser is limited to the shop's words (colours, categories, numbers, price and size cues); `--open-vocabulary` turns that off. **Brand names:** the small speech model has no pronunciation for the 18 shop brands, so it writes what it heard ("looms see"). `listen.py` puts a brand back when the heard words sound like exactly ONE brand (a consonant skeleton, `anticipatory/phonetic.py`: "looms see", "lumsy" and "loom see" all read as Loomsy) and prints every substitution, e.g. `[heard "looms see", read as Loomsy]`; `--no-brand-ear` turns it off. It is a guess, it costs one word of delay for an unfamiliar word, and two brands (Audora, Horavo) have too short a sound to match safely. Words the agent cannot use get "I did not understand anything I can search for" and no answer.
 
 The web page has the same thing as a microphone button (shown only in browsers that have speech recognition, such as Chrome); its words go through the same path as typing.
 

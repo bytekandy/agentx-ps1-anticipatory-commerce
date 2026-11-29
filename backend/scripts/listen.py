@@ -13,6 +13,10 @@ being said, and every word once the pause makes the result final. That is what l
 the middle of a sentence, which is the point of the challenge. The agent itself is unchanged and needs
 none of these packages; this script and the page's microphone button are the only voice parts.
 
+Brand names: the model has no pronunciation for the shop's brands, so it writes what it heard ("looms see"). Words that
+sound like exactly one brand are put back as that brand and the substitution is printed (`BrandStream`, `--no-brand-ear`
+turns it off); two brands, Audora and Horavo, are too short to match safely.
+
 Limits: speech models make mistakes, and an unusual word (a brand name) may be heard as another one. The
 words are printed as they are fed, so you can see what the agent was given.
 """
@@ -30,6 +34,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ask import Asker  # noqa: E402
+from anticipatory.phonetic import BrandEar  # noqa: E402
 
 MODEL_NAME = "vosk-model-small-en-in-0.4"
 MODEL_URL = f"https://alphacephei.com/vosk/models/{MODEL_NAME}.zip"
@@ -168,20 +173,97 @@ def load_recognizer(model_dir: Path, limit_vocabulary: bool = True):
     return vosk.KaldiRecognizer(model, SAMPLE_RATE)
 
 
+class BrandStream:
+    """Puts the shop's brand names back into what the recogniser heard.
+
+    The speech model has no pronunciation for "Loomsy", so it writes "looms see" or "lumsy". Words the
+    shop does not use are held for a moment (at most two), and when they, with the next word, sound like
+    exactly one brand (`BrandEar`), they are replaced by it. A match waits one more word to see whether a
+    longer one follows ("looms" already sounds like Loomsy, "looms see" does too and takes both words).
+    Words the shop knows pass at once, so only an unfamiliar word costs a word of delay. Each replacement
+    comes with a note to print: it is a GUESS."""
+
+    def __init__(self, brands: Iterable[str], known: Iterable[str]):
+        self.ear = BrandEar(brands)
+        self.known = set(known)
+        self.held: List[str] = []
+        self.pending: Optional[str] = None            # the brand the held words sound like, not yet emitted
+
+    def _plain(self, words: List[str]) -> List[tuple]:
+        return [(w, None) for w in words]
+
+    def _hit(self, words: List[str]):
+        hit = self.ear.longest(words)
+        if hit and not all(w in self.known for w in words[-hit[1]:]):     # never from shop words alone
+            return hit
+        return None
+
+    def _emit_pending(self) -> List[tuple]:
+        heard, brand = self.held, self.pending
+        self.held, self.pending = [], None
+        note = f"heard \"{' '.join(heard)}\", read as {brand}"
+        return [(part, note if i == 0 else None) for i, part in enumerate(brand.split())]
+
+    def push(self, word: str) -> List[tuple]:
+        """[(word, note)] ready to feed after hearing `word`; note is None unless a brand was put back."""
+        candidate = self.held + [word]
+        hit = self._hit(candidate)
+        if hit:
+            brand, size = hit
+            out = self._plain(candidate[:-size])
+            self.held, self.pending = candidate[-size:], brand
+            return out
+        out = self._emit_pending() if self.pending else []
+        candidate = self.held + [word]                 # whatever is still held, plus the new word
+        hit = self._hit(candidate)
+        if hit:
+            brand, size = hit
+            out += self._plain(candidate[:-size])
+            self.held, self.pending = candidate[-size:], brand
+            return out
+        if word in self.known:
+            out += self._plain(self.held) + [(word, None)]
+            self.held = []
+            return out
+        self.held.append(word)
+        while len(self.held) > BrandEar.MAX_WORDS - 1:
+            out.append((self.held.pop(0), None))
+        return out
+
+    def flush(self) -> List[tuple]:
+        if self.pending:
+            return self._emit_pending()
+        out, self.held = self._plain(self.held), []
+        return out
+
+
 def run(chunks: Iterable[bytes], recognizer, agent: str = "hybrid", out=print, max_wasted_searches: Optional[int] = None,
-        once: bool = False, pause_seconds: float = 2.0) -> int:
+        once: bool = False, pause_seconds: float = 2.0, brand_ear: bool = True) -> int:
     """Feed the heard words to the agent; print the answer after each long pause. Returns requests answered."""
+    from anticipatory.lexicon import load_rows
     asker, answered = Asker(agent, out, max_wasted_searches), 0
+    stream = BrandStream({r["brand"] for r in load_rows()}, [w for w in shop_vocabulary() if w != "[unk]"]) \
+        if brand_ear else None
+
+    def feed(items):
+        for word, note in items:
+            if note:
+                out(f"  [{note}]")
+            asker.feed(word)
+
     for word, over in listen_words(chunks, recognizer, pause_seconds):
         if word:
-            asker.feed(word)
-        if over and asker.words:
-            asker.finish()
-            answered += 1
-            if once:
-                return answered
-            asker.start()
-            out("\n(listening for the next request, Ctrl-C to stop)")
+            feed(stream.push(word) if stream else [(word, None)])
+        if over:
+            if stream:
+                feed(stream.flush())
+            if asker.words:
+                asker.finish()
+                answered += 1
+                if once:
+                    return answered
+                asker.start()
+                out("\n(listening for the next request, Ctrl-C to stop)")
     return answered
 
 
@@ -195,6 +277,8 @@ def main(argv=None) -> int:
     parser.add_argument("--once", action="store_true", help="stop after the first request")
     parser.add_argument("--pause", type=float, default=2.0, metavar="SECONDS",
                         help="silence that ends a request (default 2); shorter pauses inside it are ignored")
+    parser.add_argument("--no-brand-ear", action="store_true",
+                        help="do not put brand names back by sound (\"looms see\" -> Loomsy)")
     parser.add_argument("--open-vocabulary", action="store_true",
                         help="do not limit the recogniser to the shop's words")
     args = parser.parse_args(argv)
@@ -206,7 +290,7 @@ def main(argv=None) -> int:
     if not args.wav:
         print("Listening... say a request, e.g. 'beige Loomsy sneakers size ten under four thousand', then stay quiet for two seconds.")
     try:
-        run(chunks, recognizer, args.agent, print, args.max_wasted_searches, args.once, args.pause)
+        run(chunks, recognizer, args.agent, print, args.max_wasted_searches, args.once, args.pause, not args.no_brand_ear)
     except KeyboardInterrupt:
         print("\nstopped")
     return 0
