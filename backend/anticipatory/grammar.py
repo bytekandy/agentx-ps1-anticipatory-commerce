@@ -59,7 +59,11 @@ SIZE_CUES: FrozenSet[str] = frozenset({"size", "sz", "uk", "number", "waist", "s
 UNITS_THAT_ARE_NOT_SIZES: FrozenSet[str] = frozenset({
     "year", "years", "yr", "yrs", "old", "pair", "pairs", "pcs", "pieces", "th", "st", "nd", "rd",
     "days", "day", "baje", "saal", "kg", "percent"})
-"""A number followed by one of these counts something else: "my 8 year old", "2 pairs", "10th"."""
+"""A number followed by one of these counts something else: "my 8 year old", "2 pairs", "10th".
+Kept as a list on purpose. WordNet's units of time and mass hold more traps than words (a unit called "s",
+the price cue "min", "moon", even "12"), and length units such as "inch" are valid sizes ("32 inch waist"),
+so a derived list would need more rules than this one has words. Nothing in the six test sets depends on it.
+"""
 
 # ---------------------------------------------------------------------------------- corrections
 

@@ -276,3 +276,15 @@ class ToolsCatalogTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ConstantsValidatedOnOtherSetsTest(unittest.TestCase):
+    """The constants first tuned on dev were re-checked on the five other test sets (docs, Stage 20)."""
+
+    def test_the_hold_and_window_constants_have_the_validated_values(self):
+        from anticipatory.config import DEFAULT_CONFIG
+        # hold_words 0 makes 2 wrong early commits on the other five sets, 2 loses about a point;
+        # clause_end_penalty and correction_window (3 to 8) change no score on any set
+        self.assertEqual(DEFAULT_CONFIG.risk.hold_words, 1)
+        self.assertEqual(DEFAULT_CONFIG.state.correction_window, 6)
+        self.assertEqual(DEFAULT_CONFIG.policy.avg_request_words, 13.3)

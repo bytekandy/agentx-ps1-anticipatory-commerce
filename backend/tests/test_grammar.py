@@ -89,3 +89,10 @@ class GuessedCategoryTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OneRankForNamesTest(unittest.TestCase):
+    def test_the_two_brand_rank_limits_are_one_number(self):
+        from anticipatory.config import COMMON_NAME_RANK, DEFAULT_CONFIG
+        self.assertEqual(DEFAULT_CONFIG.spelling.brand_min_english_rank, COMMON_NAME_RANK)
+        self.assertEqual(DEFAULT_CONFIG.unknown.name_min_rank, COMMON_NAME_RANK)
