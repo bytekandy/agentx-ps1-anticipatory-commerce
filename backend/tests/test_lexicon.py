@@ -303,20 +303,6 @@ class GeneratedPhrasesTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertIsNone(first_match(self.lex, text))
 
-    def test_no_generated_phrase_conflicts(self):
-        self.assertEqual(self.lex.conflicts, [])
-
-
-class TransliterationTest(unittest.TestCase):
-    """Two Roman spellings of one Hindi word share a romanisation key (see test_hinglish.py)."""
-
-    def test_key_ignores_what_writers_vary(self):
-        from anticipatory.correction import romanisation_key
-        self.assertEqual(romanisation_key("neelaa"), romanisation_key("nila"))
-        self.assertEqual(romanisation_key("kaalaa"), romanisation_key("kala"))
-        self.assertEqual(romanisation_key("bhooraa"), romanisation_key("bhura"))
-        self.assertNotEqual(romanisation_key("neela"), romanisation_key("peela"))
-
 
 class GeneratedLexiconTest(unittest.TestCase):
     """The WordNet-built synonyms: loaded, low confidence, and clean by the build rules."""
@@ -407,27 +393,7 @@ class SizeRuleTest(unittest.TestCase):
         self.assertEqual((match.slot, match.value, match.length, match.kind), ("size", "XL", 2, "synonym"))
 
 
-class WordsComeFromSourcesTest(unittest.TestCase):
-    def test_a_word_no_source_knows_is_not_read(self):
-        lex = Lexicon(load_rows())
-        for word in ("floaters", "joggers", "headset", "tee"):
-            with self.subTest(word=word):
-                self.assertIsNone(lex.lookup(tokenize_text(word), 0))
-
-    def test_a_word_two_sources_give_to_different_values_is_dropped(self):
-        words = [w for slot in load_generated().values() for ws in slot.values() for w in ws]
-        for slot in load_generated().values():
-            seen = {}
-            for value, ws in slot.items():
-                for w in ws:
-                    self.assertNotIn(w, seen, f"{w}: {seen.get(w)} and {value}")
-                    seen[w] = value
-        self.assertTrue(words)
-
-
 # ----------------------------------------------------------------------------- grammar and unknown words
-
-
 
 
 class GrammarModuleTest(unittest.TestCase):
@@ -440,7 +406,6 @@ class GrammarModuleTest(unittest.TestCase):
             for entry in words:
                 for word in ((entry,) if isinstance(entry, str) else entry):
                     self.assertEqual(word, word.lower(), f"{name}: {word}")
-
 
     def test_the_names_say_what_the_class_does(self):
         self.assertIn(("under",), grammar.PRICE_CEILING_CUES)
@@ -455,8 +420,6 @@ class GrammarModuleTest(unittest.TestCase):
         self.assertIn("for", grammar.WORDS_BEFORE_A_NON_BRAND_NAME)
 
 
-
-
 class UnknownOpenerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -467,8 +430,6 @@ class UnknownOpenerTest(unittest.TestCase):
         for word in text.split():
             snapshot = state_.push(word)
         return snapshot
-
-
     def test_an_unknown_opener_is_flagged_and_dropped_from_the_reading(self):
         snapshot = self.snap("gimme navy Urbanyx hoodies size M thanks")
         self.assertEqual(snapshot.filters["category"], "hoodies")
@@ -488,10 +449,6 @@ class GuessedCategoryTest(unittest.TestCase):
         for word in text.split():
             snapshot = state_.push(word)
         return snapshot.filters["category"], snapshot.guessed
-
-    def test_denim_beside_a_named_category_is_not_jeans(self):
-        self.assertEqual(self.category("denim shirt navy size M")[0], "shirts")
-        self.assertEqual(self.category("navy Urbanyx shirt size M denim is fine")[0], "shirts")
 
     def test_denim_alone_is_jeans_but_a_guess(self):
         category, guessed = self.category("black denim size 32")

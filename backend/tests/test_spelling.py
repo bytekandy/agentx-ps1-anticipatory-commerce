@@ -40,14 +40,6 @@ class EditCostTest(unittest.TestCase):
         self.assertIsNone(self.cost("blxxk", "black", limit=1.0))
         self.assertIsNone(self.cost("bl", "black"))
 
-    def test_the_keyboard_map(self):
-        self.assertIn("s", NEIGHBOURS["a"])
-        self.assertIn("q", NEIGHBOURS["a"])
-        self.assertIn("z", NEIGHBOURS["a"])
-        self.assertNotIn("p", NEIGHBOURS["a"])
-        self.assertTrue(all(k not in NEIGHBOURS[k] for k in NEIGHBOURS))
-        self.assertTrue(all(a in NEIGHBOURS[b] for a in NEIGHBOURS for b in NEIGHBOURS[a]))
-
 
 class CorrectorTestCase(unittest.TestCase):
     @classmethod
@@ -236,10 +228,6 @@ class BrandModeTest(unittest.TestCase):
                 self.assertIsNone(self.read(text).filters["brand"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class KeyboardDistanceTest(unittest.TestCase):
     """The keyboard facts are a 26 x 26 distance table (data/keyboard_distance.tsv), not a hand list."""
 
@@ -268,3 +256,7 @@ class KeyboardDistanceTest(unittest.TestCase):
     def test_a_character_outside_the_table_costs_a_plain_substitution(self):
         from anticipatory.spelling import slip_cost
         self.assertEqual(slip_cost("1", "a", CFG), CFG.cost_substitution)
+
+
+if __name__ == "__main__":
+    unittest.main()

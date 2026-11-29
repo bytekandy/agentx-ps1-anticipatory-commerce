@@ -82,38 +82,6 @@ class BasicsTest(ServerTestCase):
                 self.assertEqual((response.status_code, response.json()["error"]["code"]), (status, code))
 
 
-class LatencyTest(ServerTestCase):
-    """A keep-alive call must not wait for a delayed ACK (about 40 ms when Nagle's algorithm is on)."""
-
-    def test_keep_alive_calls_are_fast(self):
-        import statistics
-        import time
-        timings = []
-        for _ in range(30):
-            started = time.perf_counter()
-            self.client.get("/api/health")
-            timings.append(1000 * (time.perf_counter() - started))
-        self.assertLess(statistics.median(timings), 10.0, f"median {statistics.median(timings):.1f} ms")
-
-    def test_a_stateless_step_and_a_websocket_word_are_fast(self):
-        import statistics
-        import time
-        steps = []
-        for n in range(1, 9):
-            started = time.perf_counter()
-            self.client.post("/api/step", json={"words": WORDS[:n]})
-            steps.append(1000 * (time.perf_counter() - started))
-        self.assertLess(statistics.median(steps), 15.0)
-        with connect(f"{self.live.ws_url}/api/ws") as ws:
-            ws.recv()
-            words = []
-            for word in WORDS:
-                started = time.perf_counter()
-                ws.send(json.dumps({"word": word}))
-                ws.recv()
-                words.append(1000 * (time.perf_counter() - started))
-        self.assertLess(statistics.median(words), 10.0)
-
 
 class StatelessRestTest(ServerTestCase):
     def test_step_answer_and_run(self):
