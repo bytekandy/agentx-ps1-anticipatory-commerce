@@ -4,6 +4,7 @@ Every event is a plain dict with `type` and `version`, so it is the same JSON on
 Python. See `docs/stream-contract.md` for the full description of each.
 """
 import csv
+import re
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
@@ -37,6 +38,34 @@ class ProductDirectory:
     def get(self, product_id: Optional[str]) -> Optional[Dict[str, Any]]:
         return self._by_id.get(product_id) if product_id else None
 
+    def search(self, query: str, limit: int = 50, offset: int = 0) -> Dict[str, Any]:
+        """Products whose words START WITH every word typed ("snea black" finds black sneakers; a word that starts no product word, such as "size", is ignored), best first: a
+        match in the title, brand, category, colour or size counts double a match in the description; ties go
+        to the cheaper product. No query lists the whole catalogue by id. For the page's catalogue browser."""
+        words = re.findall(r"[a-z0-9]+", query.lower())
+        if not hasattr(self, "_words"):
+            self._words = {pid: (set(re.findall(r"[a-z0-9]+", " ".join(
+                str(p[k]) for k in ("title", "brand", "category", "colour", "size", "price")).lower())),
+                set(re.findall(r"[a-z0-9]+", p["description"].lower()))) for pid, p in self._by_id.items()}
+        # a typed word that starts no word of any product ("size", a typo) is ignored, not a reason to find nothing
+        words = [w for w in words if any(any(x.startswith(w) for x in k | t) for k, t in self._words.values())]
+        if not words and query.strip():
+            return {"query": query, "total": 0, "offset": max(0, offset), "items": []}
+        scored = []
+        for pid, product in self._by_id.items():
+            key, text = self._words[pid]
+            hits = [2 if any(w.startswith(word) for w in key) else 1 if any(w.startswith(word) for w in text) else 0
+                    for word in words]
+            if all(hits):                                           # every word typed matches
+                scored.append((0, -sum(hits), product["price"], pid, product))
+            elif any(hits):                                         # otherwise the ones matching most words, after
+                scored.append((1, -sum(1 for h in hits if h) * 10 - sum(hits), product["price"], pid, product))
+        scored.sort(key=lambda s: s[:4])
+        if scored:                                                  # only the best tier: every word, else nearest
+            scored = [s for s in scored if s[0] == scored[0][0]]
+        page = scored[max(0, offset):max(0, offset) + max(1, limit)]
+        return {"query": query, "total": len(scored), "offset": max(0, offset), "items": [s[4] for s in page]}
+
     def __len__(self) -> int:
         return len(self._by_id)
 
@@ -61,10 +90,11 @@ def word_event(record: TraceRecord, commit: Optional[Dict[str, Any]],
 
 def final_event(words: int, final_id: Optional[str], product: Optional[Dict[str, Any]],
                 filters: Dict[str, Any], unresolved: List[str], commit: Optional[Dict[str, Any]],
-                searches: int, evaluation: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                searches: int, evaluation: Optional[Dict[str, Any]] = None,
+                not_matched: Optional[List[str]] = None) -> Dict[str, Any]:
     return {"type": "final", "version": VERSION, "words": words, "final_product_id": final_id,
             "product": product, "filters": filters, "unresolved": unresolved, "commit": commit,
-            "searches": searches, "evaluation": evaluation}
+            "searches": searches, "evaluation": evaluation, "not_matched": not_matched or []}
 
 
 def error_body(code: str, message: str) -> Dict[str, Any]:

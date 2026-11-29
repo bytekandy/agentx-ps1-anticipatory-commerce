@@ -20,6 +20,14 @@ class Product(BaseModel):
     description: str = ""
 
 
+class WordNote(BaseModel):
+    """What the agent made of one word (see `anticipatory/explain.py`)."""
+    word: str
+    verdict: Literal["understood", "corrected", "translated", "guessed", "cue", "correction cue",
+                     "not in the shop", "ignored"]
+    detail: str = Field(description="A short sentence, e.g. 'colour = navy'")
+
+
 class Trace(BaseModel):
     """The agent's own record for one word."""
     index: int = Field(description="1-based position of the word")
@@ -36,6 +44,8 @@ class Trace(BaseModel):
     risk: Optional[float] = Field(None, description="Estimated chance a commit is wrong")
     reason: str
     unresolved: List[str] = Field(description='Constraints nothing in the shop answers, e.g. ["brand: nike"]')
+    notes: List[WordNote] = Field(description="What the agent made of the word just heard (empty past the live window)")
+    holding_back: Optional[str] = Field(None, description="Why the agent is not ready to commit yet, if it is waiting")
 
 
 class Commit(BaseModel):
@@ -89,6 +99,8 @@ class FinalEvent(BaseModel):
     commit: Optional[Commit] = None
     searches: int
     evaluation: Optional[Evaluation] = None
+    not_matched: List[str] = Field(description="What was asked for that the answer does not have (a filter the search "
+                                               "had to give up), e.g. [\"colour: asked blue, the answer is black\"]")
 
 
 class DoneEvent(BaseModel):
@@ -115,6 +127,28 @@ class RunRequest(BaseModel):
         description="Stretch goal: cap the searches made while the request arrives (0 = never search early, so "
                     "no early commit; null = no limit). The whole request then uses at most this many plus one "
                     "searches, plus any the final check needs to relax a failing search.")
+
+
+class CataloguePage(BaseModel):
+    query: str
+    total: int
+    offset: int
+    items: List[Product]
+
+
+class UploadRequest(BaseModel):
+    """A test file to keep for this server run: `data` is the file's text."""
+    name: str = Field(description="The file name, shown back to the person")
+    data: str = Field(description="dev.jsonl format: one JSON object per line (or a JSON array) with `words` or "
+                                   "`text`, and `target` (a product id) to be scored; `id`, `filters`, `earliest`, `tags` optional")
+
+
+class UploadResult(BaseModel):
+    set: Literal["upload"]
+    name: str
+    requests: int
+    scorable: int = Field(description="Requests with a `target` the catalogue knows: only these are scored")
+    skipped: List[Dict[str, Any]] = Field(description="Up to 20 lines that had no words, with the reason")
 
 
 class FeedbackRequest(BaseModel):
@@ -148,6 +182,7 @@ class Info(BaseModel):
     default_agent: str
     products: int
     datasets: Dict[str, int]
+    upload: Optional[Dict[str, Any]] = Field(None, description="The uploaded test file, {name, requests}, or null")
     break_even_risk: float
     limits: Limits
     python: str
@@ -175,7 +210,7 @@ class ExampleDetail(BaseModel):
     words: List[str]
     tags: List[str]
     gold_filters: Optional[Dict[str, Any]] = None
-    target: str
+    target: Optional[str] = None
     target_product: Optional[Product] = None
     earliest: Optional[int] = None
 

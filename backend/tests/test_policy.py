@@ -1,13 +1,11 @@
 import unittest
 
-from anticipatory.policy import InMemoryCatalog
 from anticipatory.lexicon import Lexicon, load_rows
-from anticipatory.policy import CommitPolicy, blocked_reason, break_even_risk, search_filters
+from anticipatory.policy import (CommitPolicy, InMemoryCatalog, ToolsCatalog, blocked_reason, break_even_risk,
+                                 clean_filters, search_filters)
 from anticipatory.risk import HeuristicRisk, RiskInput
 from anticipatory.state import build_snapshot
 from anticipatory.tokens import tokenize_text
-from anticipatory.policy import InMemoryCatalog, ToolsCatalog, clean_filters
-
 
 SMALL = [
     {"product_id": "P1", "title": "Pacevo Court Sneakers, Black", "brand": "Pacevo",
@@ -218,19 +216,9 @@ class StepTest(PolicyTestCase):
         self.assertIsNone(policy.last_filters)
 
 
-ROWS = [
-    {"product_id": "P1", "title": "Pacevo Court Sneakers, Black", "brand": "Pacevo",
-     "category": "sneakers", "colour": "black", "size": "9", "price": "2500", "description": ""},
-    {"product_id": "P2", "title": "Pacevo Court Sneakers, Black", "brand": "Pacevo",
-     "category": "sneakers", "colour": "black", "size": "10", "price": "2500", "description": ""},
-    {"product_id": "P3", "title": "Kudova Flex Sneakers, Black", "brand": "Kudova",
-     "category": "sneakers", "colour": "black", "size": "9", "price": "1800", "description": ""},
-]
-
-
 class InMemoryCatalogTest(unittest.TestCase):
     def setUp(self):
-        self.catalog = InMemoryCatalog(ROWS)
+        self.catalog = InMemoryCatalog(SMALL)
 
     def ids(self, filters, query="", k=10):
         return [p["product_id"] for p in self.catalog.find(filters, query, k)]
@@ -276,15 +264,3 @@ class ToolsCatalogTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class ConstantsValidatedOnOtherSetsTest(unittest.TestCase):
-    """The constants first tuned on dev were re-checked on the five other test sets (docs, Stage 20)."""
-
-    def test_the_hold_and_window_constants_have_the_validated_values(self):
-        from anticipatory.config import DEFAULT_CONFIG
-        # hold_words 0 makes 2 wrong early commits on the other five sets, 2 loses about a point;
-        # clause_end_penalty and correction_window (3 to 8) change no score on any set
-        self.assertEqual(DEFAULT_CONFIG.risk.hold_words, 1)
-        self.assertEqual(DEFAULT_CONFIG.state.correction_window, 6)
-        self.assertEqual(DEFAULT_CONFIG.policy.avg_request_words, 13.3)

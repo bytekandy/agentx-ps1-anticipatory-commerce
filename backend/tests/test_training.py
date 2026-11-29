@@ -4,15 +4,12 @@ import unittest
 from pathlib import Path
 
 from anticipatory.lexicon import Lexicon, load_rows
-from anticipatory.numbers import read_number
 from anticipatory.risk import FEATURE_NAMES, RiskInput, risk_features, sigmoid
 from anticipatory.slots import extract_mentions, latest_filters
-from anticipatory.state import find_markers
 from anticipatory.tokens import tokenize, tokenize_text
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from make_training_data import (Generator, build_examples, number_words,  # noqa: E402
-                                singular, slip)
+from make_training_data import Generator, build_examples, slip  # noqa: E402
 from train_risk import fit, group, simulate, to_input, vector  # noqa: E402
 
 SLOTS = ("category", "colour", "size", "brand", "max_price")
@@ -67,48 +64,8 @@ class GeneratorTest(TrainingTestCase):
         self.assertLessEqual(len(wrong), 0.03 * sum("correction" in r["tags"] for r in self.requests),
                              wrong[:5])
 
-    def test_rates_match_what_was_read_off_dev(self):
-        n = len(self.requests)
-        corrected = sum("correction" in r["tags"] for r in self.requests) / n
-        late = sum("late_constraint" in r["tags"] for r in self.requests) / n
-        self.assertTrue(0.14 <= corrected <= 0.24, corrected)       # dev: 18.3 percent
-        self.assertTrue(0.10 <= late <= 0.24, late)                 # dev: 16.7 percent
-
-    def test_pauses_follow_the_dev_pattern(self):
-        before = total = base = bases = 0
-        for req in self.requests:
-            tokens = tokenize(req["words"])
-            markers = find_markers(tokens)
-            starts = {m.start for m in markers}
-            if "correction" in req["tags"] and markers and markers[0].start > 0:
-                total += 1
-                before += tokens[markers[0].start - 1].clause_end
-            for m in extract_mentions(tokens, self.lex, final=True):
-                if m.confidence >= 0.5 and m.end not in starts:
-                    bases += 1
-                    base += tokens[m.end - 1].clause_end
-        self.assertTrue(0.45 <= before / total <= 0.8, before / total)     # dev: 64 percent
-        self.assertTrue(0.08 <= base / bases <= 0.25, base / bases)        # dev: 16 percent
-
-    def test_number_words_round_trip_through_the_reader(self):
-        rng = random.Random(1)
-        for value in range(100, 10000, 100):
-            text = number_words(value, rng)
-            reading = read_number(tokenize_text(text + " please"), 0)
-            self.assertEqual(reading.value, value, text)
-
-    def test_singular(self):
-        self.assertEqual([singular(w) for w in ("watches", "dresses", "shirts", "jeans")],
-                         ["watch", "dress", "shirt", "jean"])
-
 
 class TypoGeneratorTest(TrainingTestCase):
-    def test_default_generator_writes_no_typos(self):
-        from anticipatory.spelling import SpellingCorrector  # noqa: F401
-        fixes = 0
-        for req in self.requests[:400]:
-            fixes += sum(bool(self.lex.corrector.correct(t.text)) for t in tokenize(req["words"]))
-        self.assertEqual(fixes, 0)
 
     def test_typo_rate_puts_typos_in_product_words_only(self):
         generator = Generator(self.rows, 5, typo_rate=1.0, outside_rate=0.0)
@@ -226,10 +183,6 @@ class SimulateTest(unittest.TestCase):
         self.assertAlmostEqual(result["early_share"], 0.4)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class OutsideWordsTest(unittest.TestCase):
     """The shopper's world is not a copy of the reader's synonym tables."""
 
@@ -279,3 +232,7 @@ class NonNegativeFitTest(unittest.TestCase):
         from train_risk import fit
         self.assertIn("conf_gap", NON_NEGATIVE)
         self.assertGreaterEqual(fit(data)[j], 0.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

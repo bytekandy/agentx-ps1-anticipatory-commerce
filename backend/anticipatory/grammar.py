@@ -15,7 +15,7 @@ from typing import Dict, FrozenSet, Tuple
 PRICE_CEILING_CUES: FrozenSet[Tuple[str, ...]] = frozenset({
     ("under",), ("below",), ("within",), ("max",), ("maximum",), ("upto",), ("up", "to"),
     ("less", "than"), ("not", "more", "than"), ("no", "more", "than"), ("cheaper", "than"),
-    ("budget",), ("tak",), ("se", "kam"), ("ke", "andar"), ("rs",), ("rupees",), ("rupee",),
+    ("budget",), ("tak",), ("se", "kam"), ("ke", "andar"), ("se", "zyada", "nahi"), ("se", "jyada", "nahi"), ("rs",), ("rupees",), ("rupee",),
     ("inr",),
     # "cap" is also a category: these cues claim it ("price cap 2000" is a budget, not a cap)
     ("price", "cap"), ("budget", "cap"), ("spending", "cap"),
@@ -24,7 +24,8 @@ PRICE_CEILING_CUES: FrozenSet[Tuple[str, ...]] = frozenset({
 "within Rs. 1500". Currency marks (rs, rupees, inr) are here because "Rs. 1500" is a budget."""
 
 PRICE_CEILING_CUES_AFTER_NUMBER: FrozenSet[Tuple[str, ...]] = frozenset({
-    ("tak",), ("se", "kam"), ("ke", "andar"), ("rupees",), ("rupee",), ("rs",), ("inr",),
+    ("tak",), ("se", "kam"), ("ke", "andar"), ("se", "zyada", "nahi"), ("se", "jyada", "nahi"),
+    ("rupees",), ("rupee",), ("rs",), ("inr",),
     ("max",), ("maximum",), ("or", "less"), ("or", "below"), ("or", "under"),
     ("and", "below"), ("and", "under"),
 })
@@ -33,8 +34,12 @@ precede a number ("under", "budget") are left out on purpose, or "size 9 under 1
 price."""
 
 PRICE_CUES_ONLY_AFTER_A_NUMBER: FrozenSet[Tuple[str, ...]] = frozenset({
-    ("tak",), ("se", "kam"), ("ke", "andar")})
+    ("tak",), ("se", "kam"), ("ke", "andar"), ("se", "zyada", "nahi"), ("se", "jyada", "nahi")})
 """Hindi cues that never come before the number ("tak 1500" is not a sentence)."""
+
+CURRENCY_MARKS: FrozenSet[str] = frozenset({"rs", "inr"})
+"""Written in front of an amount, sometimes glued to it: "Rs.1500", "INR1500". The rupee sign is handled
+as punctuation (`tokens.py`). The longer words ("rupees") are price cues above."""
 
 PRICE_FLOOR_CUES: FrozenSet[Tuple[str, ...]] = frozenset({
     ("above",), ("over",), ("atleast",), ("at", "least"), ("minimum",), ("min",),
@@ -43,9 +48,16 @@ PRICE_FLOOR_CUES: FrozenSet[Tuple[str, ...]] = frozenset({
 """Cues that make the number after them a lower bound: "above 2000", "at least 500". "not more
 than" must beat "more than", so the longest cue wins."""
 
-NEGATIONS_THAT_TURN_A_FLOOR_INTO_A_CEILING: FrozenSet[str] = frozenset({"nothing", "not", "never"})
-"""Before a floor cue they reverse it: "nothing above 2000" and "not over 1500" are budgets. Kept out
-of the cue sets, or "nothing" alone would announce a number ("nothing too flashy")."""
+NEGATIONS_THAT_TURN_A_FLOOR_INTO_A_CEILING: FrozenSet[str] = frozenset({
+    "nothing", "not", "never", "cannot", "cant", "can't", "wont", "won't", "shouldnt", "shouldn't",
+    "dont", "don't", "doesnt", "doesn't", "couldnt", "couldn't", "wouldnt", "wouldn't", "mustnt", "mustn't"})
+"""Shortly before a floor cue they reverse it: "nothing above 2000", "not over 1500", "can't pay more than
+1500", "I do not want to spend more than 800" are budgets. Kept out of the cue sets, or "nothing" alone
+would announce a number ("nothing too flashy"). "no" and "nahi" are left out: they are correction markers
+("black, no, above 2000")."""
+
+WORDS_BETWEEN_A_NEGATION_AND_A_FLOOR_CUE = 5
+"""How many words may sit between the negation and the floor cue: "do not want to spend more than" has four."""
 
 WORDS_BETWEEN_A_PRICE_CUE_AND_ITS_NUMBER: FrozenSet[str] = frozenset({"of", "is", "around", "about", "approx"})
 """Little words that may sit between a cue and its number: "budget of 800", "under about 1500"."""

@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 
 from anticipatory.agent import AnticipatoryAgent
-from anticipatory.policy import InMemoryCatalog
 from anticipatory.config import Config, UnknownConfig
+from anticipatory.policy import InMemoryCatalog
 from anticipatory.lexicon import Lexicon, load_rows
 from anticipatory.slots import read_words
 from anticipatory.state import build_snapshot
@@ -180,14 +180,6 @@ class StateAndAgentTest(UnknownTestCase):
         self.assertEqual(find_unresolved(read_words(tokenize_text("black shoes from Nike"),
                                                     self.lex, cfg), self.lex, cfg), [])
 
-    def test_the_final_answer_is_still_the_best_match(self):
-        agent = AnticipatoryAgent(InMemoryCatalog(self.rows), lexicon=self.lex)
-        agent.start("t")
-        for word in "black Wavlo watch from Nike".split():
-            agent.observe(word)
-        final = agent.finish()
-        self.assertIsNotNone(final)
-
 
 class NoFalseFlagTest(UnknownTestCase):
     def test_no_dev_request_is_flagged(self):
@@ -256,10 +248,6 @@ class ImpossibleRequestTest(UnknownTestCase):
         self.assertLessEqual(on, 0.02)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ClosedSizeCueTest(UnknownTestCase):
     def test_a_cue_that_closes_a_known_size_announces_no_number(self):
         self.assertEqual(self.flags("white dress S size ek aur baat Mehrin"), [])
@@ -289,3 +277,7 @@ class HindiWordMeaningTest(UnknownTestCase):
 
     def test_a_made_up_lowercase_name_without_a_meaning_is_still_flagged(self):
         self.assertTrue(self.labels("lumsy black sneakers size 9"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -26,7 +26,8 @@ class PageConsistencyTest(unittest.TestCase):
         paths = set(create_app(StreamService()).openapi()["paths"])
         called = set(re.findall(r'"(/api/[\w/]+)"', JS))
         self.assertIn("/api/ws", called)
-        missing = {p for p in called if p != "/api/ws"
+        self.assertIn("/api/voice", called)
+        missing = {p for p in called if p not in ("/api/ws", "/api/voice")
                    and not any(q == p or q.startswith(p.rstrip("/") + "/") for q in paths)}
         self.assertEqual(missing, set())
 
@@ -37,10 +38,6 @@ class PageConsistencyTest(unittest.TestCase):
             self.assertNotRegex(text, "[" + chr(0x2013) + chr(0x2014) + "]")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class StretchGoalControlsTest(unittest.TestCase):
     """The page has the two stretch goals: a limit on wasted searches and speech input."""
 
@@ -49,24 +46,36 @@ class StretchGoalControlsTest(unittest.TestCase):
         cls.html = (FRONTEND / "index.html").read_text(encoding="utf-8")
         cls.js = (FRONTEND / "app.js").read_text(encoding="utf-8")
 
-    def test_the_search_limit_slider_runs_from_zero_to_no_limit(self):
-        self.assertIn('id="limit"', self.html)
-        self.assertIn('min="0" max="6"', self.html)
-        self.assertIn("max_wasted_searches", self.js)
-        self.assertIn("withLimit", self.js)
+    def test_the_microphone_is_always_there_and_has_both_recognisers(self):
+        self.assertRegex(self.html, r'<button id="mic"(?![^>]*hidden)')
+        self.assertIn('wsUrl("/api/voice")', self.js)
+        self.assertIn("webkitSpeechRecognition", self.js)          # the browser's own, used first when it exists
+        self.assertIn("voice=server", self.js)                     # a way to force the server's
 
-    def test_the_limit_reaches_both_the_live_and_the_replay_connection(self):
-        self.assertIn('wsUrl("/api/ws", withLimit(', self.js)
-        self.assertIn('url("/api/replay", withLimit(', self.js)
 
-    def test_the_microphone_is_hidden_until_the_browser_can_listen(self):
-        self.assertRegex(self.html, r'<button id="mic"[^>]*\bhidden\b')
-        self.assertIn("webkitSpeechRecognition", self.js)
-        self.assertIn("$(\"mic\").hidden = false", self.js)
 
-    def test_spoken_words_go_through_the_same_path_as_typed_ones(self):
-        self.assertIn('dispatchEvent(new Event("input"))', self.js)
-        self.assertIn("stableWords", self.js)
+class SamplesPopupTest(unittest.TestCase):
+    def test_the_popup_has_a_dev_file_dropdown_and_an_upload(self):
+        for name in ("dev", "dev_extra", "dev_extra_brutal", "dev_hinglish", "dev_hinglish_brutal"):
+            self.assertIn(f"<option>{name}</option>", HTML)
+        self.assertIn('id="uploadfile"', HTML)
+        self.assertIn("/api/upload", JS)
+
+    def test_both_dialogs_share_one_style(self):
+        for dialog, button in (("catdlg", "closecat"), ("resultsdlg", "closedlg")):
+            self.assertRegex(HTML, rf'<dialog id="{dialog}" class="dlg">')
+            self.assertRegex(HTML, rf'<button id="{button}" class="dlgclose"')
+        self.assertNotIn("#closedlg{", CSS)
+        self.assertNotIn("#catdlg{", CSS)
+
+    def test_the_catalogue_browser_is_in_the_page(self):
+        self.assertIn('id="catbtn"', HTML)
+        self.assertIn('id="catq"', HTML)
+        self.assertIn("/api/catalogue", JS)
+
+    def test_a_second_click_on_the_mic_pauses_without_answering(self):
+        self.assertIn("Paused.", JS)
+        self.assertIn("stopVoice(false)", JS)
 
 
 class StableWordsTest(unittest.TestCase):
@@ -96,3 +105,7 @@ class StableWordsTest(unittest.TestCase):
     def test_silence_and_extra_spaces(self):
         self.assertEqual(self.run_js("   ", False), [])
         self.assertEqual(self.run_js("  size   nine ", False), ["size"])
+
+
+if __name__ == "__main__":
+    unittest.main()

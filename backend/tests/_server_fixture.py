@@ -1,9 +1,17 @@
 """Shared helpers for the server tests: skip when the optional packages are missing, and run a
 real uvicorn server in a thread so tests talk to it over real sockets."""
+import re
 import socket
 import threading
 import time
 import unittest
+from pathlib import Path
+
+
+def committed_dev_score() -> float:
+    """The dev score in outputs/report.md, which scripts/report.py writes with the results."""
+    report = (Path(__file__).resolve().parents[1] / "outputs" / "report.md").read_text(encoding="utf-8")
+    return float(re.search(r"\| \*\*score\*\* \| \*\*([\d.]+)\*\*", report).group(1))
 
 
 def require_extras():

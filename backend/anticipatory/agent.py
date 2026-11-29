@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .config import DEFAULT_CONFIG, Config
+from .explain import WordNote, explain_words, waiting_for
 from .lexicon import Lexicon
 from .policy import CatalogPort, CommitPolicy, allowed, search_filters
 from .risk import HeuristicRisk, RiskModel
@@ -34,11 +35,14 @@ class TraceRecord:
     risk: Optional[float]                   # the risk the policy weighed, if it got that far
     reason: str                             # a short human-readable why
     unresolved: Tuple[str, ...] = ()        # constraints we could not match, e.g. ("brand: nike",)
+    notes: Tuple[WordNote, ...] = ()        # what the agent made of the word(s) just heard (explain.py)
+    holding_back: Optional[str] = None      # why the agent is not ready to commit yet, if it is waiting
 
     def to_dict(self) -> Dict[str, Any]:
         record = asdict(self)
         record["pending_slots"] = list(self.pending_slots)
         record["unresolved"] = list(self.unresolved)
+        record["notes"] = [dict(n) for n in record["notes"]]
         return record
 
 
@@ -58,6 +62,7 @@ class AnticipatoryAgent:
         self.on_trace = on_trace
         self.trace: List[TraceRecord] = []
         self.words: List[str] = []
+        self._noted = 0
 
     @property
     def unresolved(self):
@@ -72,11 +77,16 @@ class AnticipatoryAgent:
         self.policy.reset()
         self.trace = []
         self.words = []
+        self._noted = 0
 
     def observe(self, word: str) -> Optional[Dict[str, Any]]:
         self.words.append(word)
         snapshot = self.state.push(word)
         decision = self.policy.step(snapshot, self.catalog)
+        fresh = ()
+        if len(self.state.tokens) <= self.config.state.max_live_words:      # past it nothing is re-read live
+            notes = explain_words(self.state.tokens, snapshot, self.lexicon, self.config)
+            fresh, self._noted = tuple(notes[self._noted:]), len(notes)
         record = TraceRecord(
             index=len(self.words), word=word, filters=snapshot.filters,
             confidence=snapshot.confidence, settled=snapshot.settled,
@@ -84,7 +94,8 @@ class AnticipatoryAgent:
             pending_slots=snapshot.pending_slots, searched=decision.searched,
             n_candidates=decision.n_candidates, action=decision.action,
             product_id=decision.product_id, risk=decision.risk, reason=decision.reason,
-            unresolved=tuple(u.label() for u in snapshot.unresolved))
+            unresolved=tuple(u.label() for u in snapshot.unresolved), notes=fresh,
+            holding_back=waiting_for(snapshot))
         self.trace.append(record)
         if self.on_trace:
             self.on_trace(record)

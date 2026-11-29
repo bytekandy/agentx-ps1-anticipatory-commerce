@@ -29,10 +29,11 @@ const say = (msg = "") => { $("status").textContent = msg; };
 function reset() {
   if (api.ws) { api.ws.onclose = null; api.ws.close(); api.ws = null; }
   if (api.es) { api.es.close(); api.es = null; }
-  state = {words: 0, committedAt: null}; sent = "";
+  state = {words: 0, committedAt: null, notes: []}; sent = "";
   $("text").value = ""; $("text").disabled = false; $("example").value = ""; sampleText = "";
   $("chips").innerHTML = ""; $("conf").style.width = "0"; $("confnum").textContent = "0.00";
   $("flags").innerHTML = ""; $("reason").textContent = ""; $("risk").textContent = "";
+  $("notes").innerHTML = ""; $("recap").textContent = "";
   $("slots").innerHTML = SLOTS.map(([k, label]) => `<div class="slot none" id="slot-${k}"><span>${label}</span><b>not mentioned</b></div>`).join("");
   setCard("commit", null, "");
   setCard("final", null, "");
@@ -69,7 +70,14 @@ function showWord(e) {
   for (const u of t.unresolved) flags.push(["not understood: " + u, "bad"]);
   if (t.searched) flags.push([`searched: ${t.n_candidates} match${t.n_candidates === 1 ? "" : "es"}`, "ok"]);
   $("flags").innerHTML = flags.map(([text, c]) => `<span class="flag ${c}">${esc(text)}</span>`).join("");
-  $("reason").textContent = t.reason;
+  $("reason").textContent = t.holding_back ? `${t.reason} (holding back: ${t.holding_back})` : t.reason;
+  for (const n of t.notes || []) {                                  // what the agent made of each word
+    state.notes.push(n);
+    const row = document.createElement("div"); row.className = "note " + n.verdict.replace(/ /g, "-");
+    row.innerHTML = `<b>${esc(n.word)}</b><span>${esc(n.verdict)}</span><i>${esc(n.detail)}</i>`;
+    $("notes").appendChild(row);
+  }
+  $("notes").scrollTop = $("notes").scrollHeight;
   $("risk").textContent = t.risk == null ? "" : `chance a commit is wrong: ${(t.risk * 100).toFixed(1)}% (commits when below ${(info.break_even_risk * 100).toFixed(1)}%)`;
   if (e.commit) {
     state.committedAt = e.seq;
@@ -77,10 +85,19 @@ function showWord(e) {
   }
 }
 
+function recap() {
+  const counts = {};
+  for (const n of state.notes) counts[n.verdict] = (counts[n.verdict] || 0) + 1;
+  const order = ["understood", "corrected", "translated", "guessed", "cue", "correction cue", "not in the shop", "ignored"];
+  $("recap").textContent = "Heard " + state.words + " words: " + order.filter(k => counts[k]).map(k => `${counts[k]} ${k}`).join(", ");
+}
+
 function showFinal(f) {
+  recap();
+  const gaveUp = (f.not_matched || []).length ? `<div class="meta">Not what you asked for, because nothing in the shop fits everything: ${esc(f.not_matched.join("; "))}</div>` : "";
   const same = f.commit && f.commit.product_id === f.final_product_id;
   setCard("final", f.product, "Nothing matched.",
-    `<div class="meta">${f.commit ? (same ? "same as the early commit" : "different from the early commit") : "no early commit"} · ${f.searches} search${f.searches === 1 ? "" : "es"}</div>`, "good");
+    `<div class="meta">${f.commit ? (same ? "same as the early commit" : "different from the early commit") : "no early commit"} · ${f.searches} search${f.searches === 1 ? "" : "es"}</div>${gaveUp}`, "good");
   if (f.final_product_id) {
     const b = document.createElement("button"); b.className = "accept"; b.textContent = "This is what I wanted";
     b.addEventListener("click", async () => {
@@ -149,7 +166,7 @@ function updateAction() {
   const b = $("act"), done = $("text").disabled, sample = $("example").value, typed = $("text").value.trim();
   if (sample && $("text").value !== sampleText) $("example").value = ""; sampleText = "";
   const rep = $("example").value;
-  b.title = rep ? "Replay" : "Send"; b.disabled = done || (!rep && !typed);
+  b.title = rep ? "Replay" : "Send"; b.hidden = done || (!rep && !typed);
   const t = $("text"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 160) + "px";
 }
 let sampleText = "";
@@ -186,27 +203,103 @@ const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null, voiceSent = 0;
 function feedVoice(transcript, isFinal) {
   const words = stableWords(transcript, isFinal);
-  while (voiceSent < words.length) {
-    $("text").value += words[voiceSent++] + " ";
-    $("text").dispatchEvent(new Event("input"));              // the same path as typing a space
-  }
+  while (voiceSent < words.length) feedWord(words[voiceSent++]);
 }
-if (Speech) {
-  $("mic").hidden = false;
-  $("mic").addEventListener("click", () => {
-    if (rec) { rec.stop(); return; }
-    if ($("text").disabled) reset();
-    rec = new Speech(); rec.lang = "en-IN"; rec.continuous = true; rec.interimResults = true; voiceSent = 0;
-    rec.onresult = ev => {
-      let heard = "", final = true;
-      for (let i = 0; i < ev.results.length; i++) { heard += ev.results[i][0].transcript + " "; final = final && ev.results[i].isFinal; }
-      feedVoice(heard, final);
-    };
-    rec.onerror = ev => say("Speech recognition stopped: " + ev.error);
-    rec.onend = () => { $("mic").classList.remove("on"); rec = null; say("Stopped listening. Press the arrow to get the answer."); };
-    rec.start(); $("mic").classList.add("on"); say("Listening... say the request, then press the mic again.");
-  });
+function feedWord(word) {
+  $("text").value += word + " ";
+  $("text").dispatchEvent(new Event("input"));                // the same path as typing a space
 }
+/* Two recognisers. The browser's own (Chrome, Edge: usually the stronger model, but it sends the audio to the
+   browser's vendor and does not know our brand names) is used when it exists. Otherwise, or when it fails
+   (offline, blocked, unsupported language), the server's Vosk is used: the page streams 16 kHz audio to
+   /api/voice and gets stable words back, with brand names put back by sound and ten seconds of silence ending
+   the request (a second click pauses it; Enter or the arrow gets the answer). `?voice=server` in the address forces the server's recogniser. */
+const forceServer = new URLSearchParams(location.search).get("voice") === "server";
+const WORKLET = `class Tap extends AudioWorkletProcessor{process(i){const c=i[0][0];if(c)this.port.postMessage(c.slice());return true}}registerProcessor("tap",Tap);`;
+const BLOCK = 4000;                                              // 0.25 s of 16 kHz audio: the server counts silence in these
+let voice = null;
+const micState = s => { $("mic").classList.toggle("on", s === "on"); $("mic").classList.toggle("wait", s === "wait"); };
+function resampler(inRate, outRate) {
+  const ratio = inRate / outRate; let pos = 0, rest = new Float32Array(0);
+  return chunk => {
+    const all = new Float32Array(rest.length + chunk.length); all.set(rest); all.set(chunk, rest.length);
+    const out = []; let i = pos;
+    while (i + ratio <= all.length) {
+      let sum = 0, n = 0; for (let k = Math.floor(i); k < Math.floor(i + ratio); k++) { sum += all[k]; n++; }
+      const v = Math.max(-1, Math.min(1, sum / (n || 1))); out.push(v < 0 ? v * 0x8000 : v * 0x7FFF); i += ratio;
+    }
+    rest = all.slice(Math.floor(i)); pos = i - Math.floor(i);
+    return out;
+  };
+}
+function stopVoice(andAnswer = false) {
+  const v = voice; if (!v) return; voice = null;
+  try { v.stream.getTracks().forEach(t => t.stop()); v.ctx.close(); } catch (_) {}
+  try { if (v.ws.readyState === 1) v.ws.send(JSON.stringify({stop: true})); } catch (_) {}
+  micState("idle");
+  if (andAnswer && ($("text").value.trim() || state.words)) finish();
+}
+async function startVoice() {
+  if ($("text").disabled) reset();
+  micState("wait"); say("Starting the microphone...");
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, echoCancellation: true, noiseSuppression: true}}); }
+  catch (_) { micState("idle"); say("The microphone is blocked or missing. Allow it in the address bar (it works on localhost or https)."); return; }
+  const ws = new WebSocket(wsUrl("/api/voice"));
+  voice = {ws, stream, ctx: null};
+  ws.onerror = () => { if (voice && voice.ws === ws) { stopVoice(false); say("Cannot reach the voice service. Is the server running?"); } };
+  ws.onclose = () => { if (voice && voice.ws === ws) stopVoice(false); };
+  ws.onmessage = async msg => {
+    const m = JSON.parse(msg.data);
+    if (m.type === "ready") {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)(); voice.ctx = ctx;
+      await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], {type: "text/javascript"})));
+      const node = new AudioWorkletNode(ctx, "tap"), down = resampler(ctx.sampleRate, m.sample_rate); let pending = [];
+      node.port.onmessage = ev => {
+        pending = pending.concat(down(ev.data));
+        while (pending.length >= BLOCK && ws.readyState === 1) ws.send(Int16Array.from(pending.splice(0, BLOCK)).buffer);
+      };
+      ctx.createMediaStreamSource(stream).connect(node);
+      micState("on"); say("Listening... say the request. Press the mic again to pause.");
+    } else if (m.type === "partial") { if (voice && m.text) say("hearing: " + m.text);
+    } else if (m.type === "word") { feedWord(m.word); if (m.note && voice) say(m.note);
+    } else if (m.type === "over") { stopVoice(false); say("Paused after ten seconds of silence. Type the rest, or press Enter for the answer.");
+    } else if (m.type === "idle") { stopVoice(false); say("Heard nothing for ten seconds, so the microphone stopped.");
+    } else if (m.type === "error") {
+      stopVoice(false);
+      say(m.error.code === "voice_unavailable" && !Speech ? m.error.message + " This browser has no speech recognition of its own either." : m.error.message);
+    }
+  };
+}
+function startBrowserSpeech() {
+  if (rec) { rec.stop(); return; }
+  if ($("text").disabled) reset();
+  rec = new Speech(); rec.lang = "en-IN"; rec.continuous = true; rec.interimResults = true; voiceSent = 0;
+  let failed = null, stopped = false, lastHeard = Date.now();
+  const watch = setInterval(() => { if (Date.now() - lastHeard > 10000) { clearInterval(watch); stopped = true; rec && rec.stop(); say("Heard nothing for ten seconds, so the microphone stopped."); } }, 500);
+  rec.onresult = ev => {
+    lastHeard = Date.now();
+    let heard = "", final = true;
+    for (let i = 0; i < ev.results.length; i++) { heard += ev.results[i][0].transcript + " "; final = final && ev.results[i].isFinal; }
+    feedVoice(heard, final);
+  };
+  rec.onerror = ev => { if (ev.error !== "no-speech") { failed = ev.error; say("Speech recognition stopped: " + ev.error); } };
+  rec.onend = () => {
+    clearInterval(watch); const r = rec; rec = null;
+    if (failed && ["network", "service-not-allowed", "language-not-supported"].includes(failed)) { micState("idle"); say("The browser's recogniser is not available (" + failed + "). Using the server's."); startVoice(); return; }
+    if (!failed && !stopped && Date.now() - lastHeard < 10000 && r && !r.userStopped) {          // the browser ended it early: carry on
+      voiceSent = 0; startBrowserSpeech(); return;
+    }
+    micState("idle");
+  };
+  rec.start(); micState("on"); say("Listening (the browser's recogniser)... say the request. Press the mic again to pause.");
+}
+$("mic").addEventListener("click", () => {
+  if (voice) { stopVoice(false); say("Paused. Type the rest, or press Enter or the arrow for the answer, or press the mic to carry on."); }
+  else if (rec) { rec.userStopped = true; rec.stop(); say("Paused. Type the rest, or press Enter or the arrow for the answer, or press the mic to carry on."); }
+  else if (Speech && !forceServer) startBrowserSpeech();
+  else startVoice();
+});
 window.agentxVoice = {stableWords};
 
 /* replay: the server paces a whole request as server-sent events */
@@ -226,23 +319,50 @@ function replay() {
 $("delay").addEventListener("input", () => { $("delaynum").textContent = $("delay").value + " ms"; });
 
 async function loadExamples() {
+  const set = $("sampleset").value, box = $("samples");
   try {
-    const q = k => fetch(url("/api/examples", {set: "dev", tag: k, limit: 6})).then(r => r.json());
-    const groups = await Promise.all([["plain", "plain"], ["correction", "with a correction"], ["late_constraint", "late constraint"], ["code_mixed", "Hindi-English"]]
-      .map(async ([k, label]) => [label, (await q(k)).items]));
-    $("samples").innerHTML = groups.filter(([, items]) => items).map(([label, items]) =>
-      `<div class="grp">${label}</div>` + items.map(i => `<button class="item" data-id="${i.id}" data-text="${esc(i.text)}"><span><b>${esc(i.text)}</b></span></button>`).join("")).join("");
-    document.querySelectorAll("#samples .item").forEach(it => it.addEventListener("click", () => {
+    const page = await (await fetch(url("/api/examples", {set, limit: 300}))).json();
+    if (!page.items) throw new Error(page.error ? page.error.message : "no list");
+    box.innerHTML = (set === "upload" ? `<div class="fromfile">${page.total} requests from your file. Ones with a target are scored.</div>` : "") +
+      page.items.map(i => `<button class="item" data-id="${esc(i.id)}" data-text="${esc(i.text)}"><span><b>${esc(i.text)}</b></span></button>`).join("");
+    box.querySelectorAll(".item").forEach(it => it.addEventListener("click", () => {
       reset(); $("example").value = it.dataset.id; sampleText = $("text").value = it.dataset.text; closePops(); updateAction(); $("text").focus();
     }));
-  } catch (_) {}
+  } catch (_) { box.textContent = "Could not load the requests (is the server running?)."; }
 }
+// A test file such as the organisers may hand over (dev.jsonl format: one JSON object per line with words or text and,
+// to be scored, target; or a JSON array of those; or plain text, one request per line). The server keeps it in memory
+// as the set "upload", so it is listed, replayed and scored like the built-in sets, with the kit's own scorer.
+function addUploadOption(name, choose) {                       // the file shows in both lists: the samples and Results
+  for (const sel of [$("sampleset"), $("set")]) {
+    let opt = sel.querySelector('option[value="upload"]');
+    if (!opt) { opt = document.createElement("option"); opt.value = "upload"; sel.appendChild(opt); }
+    opt.textContent = "your file: " + name; if (choose) sel.value = "upload";
+  }
+}
+$("upload").addEventListener("click", () => $("uploadfile").click());
+$("uploadfile").addEventListener("change", async () => {
+  const file = $("uploadfile").files[0]; if (!file) return;
+  if (file.size > 5 * 1024 * 1024) { say("That file is over 5 MB."); return; }
+  say("Uploading " + file.name + "...");
+  try {
+    const r = await fetch(url("/api/upload"), {method: "POST", headers: {"Content-Type": "application/json"},
+                                               body: JSON.stringify({name: file.name, data: await file.text()})});
+    const body = await r.json();
+    if (!r.ok) { say(body.error ? body.error.message : "The server refused the file."); return; }
+    addUploadOption(body.name, true);
+    $("uploadfile").value = ""; await loadExamples();
+    say(`${body.requests} requests kept, ${body.scorable} with a target (scored).` + (body.skipped.length ? ` ${body.skipped.length} lines had no words.` : "") + " Open Results to score the whole file.");
+  } catch (_) { say("Could not upload (is the server running?)."); }
+});
+$("sampleset").addEventListener("change", loadExamples);
 
 /* results tab */
 async function loadResults() {
   const box = $("results");
   try {
     const r = await (await fetch(url("/api/results/" + $("set").value))).json(), s = r.summary, b = r.baseline;
+    if (!s) { box.textContent = r.error ? r.error.message : "No results for this set."; return; }
     const row = (name, x, y) => `<tr><td>${name}</td><td>${x}</td><td>${y}</td></tr>`;
     box.innerHTML = `<table><tr><th></th><th>our agent</th><th>kit baseline</th></tr>
       ${row("requests", s.requests, b.requests)}${row("score", "<b>" + s.score.toFixed(1) + "</b>", b.score.toFixed(1))}
@@ -258,6 +378,26 @@ $("resultsbtn").addEventListener("click", () => { $("resultsdlg").showModal(); l
 $("closedlg").addEventListener("click", () => $("resultsdlg").close());
 $("resultsdlg").addEventListener("click", e => { if (e.target === $("resultsdlg")) $("resultsdlg").close(); });
 
+/* the catalogue: search the shop's products by typing */
+let catTimer = null, catShown = 0;
+async function loadCatalogue(more) {
+  const q = $("catq").value.trim(), box = $("cattable");
+  try {
+    const page = await (await fetch(url("/api/catalogue", {q, limit: 100, offset: more ? catShown : 0}))).json();
+    if (!page.items) throw new Error();
+    if (!more) { box.innerHTML = '<div class="prow head"><span>Id</span><span>Product</span><span>Brand</span><span>Category</span><span>Colour</span><span>Size</span><span class="n">Price</span></div>'; catShown = 0; }
+    box.insertAdjacentHTML("beforeend", page.items.map(p => `<div class="prow" title="${esc(p.description)}"><span>${esc(p.product_id)}</span><span class="t">${esc(p.title)}</span><span>${esc(p.brand)}</span><span>${esc(p.category)}</span><span>${esc(p.colour)}</span><span>${esc(p.size || "")}</span><span class="n">${rupees(p.price)}</span></div>`).join(""));
+    catShown += page.items.length;
+    $("catcount").textContent = page.total ? `${catShown} of ${page.total} products` + (q ? ` for "${q}"` : "") : `No product matches "${q}".`;
+    $("catmore").hidden = catShown >= page.total;
+  } catch (_) { $("catcount").textContent = "Could not load the catalogue (is the server running?)."; }
+}
+$("catq").addEventListener("input", () => { clearTimeout(catTimer); catTimer = setTimeout(() => loadCatalogue(false), 120); });
+$("catmore").addEventListener("click", () => loadCatalogue(true));
+$("catbtn").addEventListener("click", () => { $("catdlg").showModal(); if (!$("cattable").children.length) loadCatalogue(false); $("catq").focus(); });
+$("closecat").addEventListener("click", () => $("catdlg").close());
+$("catdlg").addEventListener("click", e => { if (e.target === $("catdlg")) $("catdlg").close(); });
+
 /* light and dark: the choice is remembered in this browser */
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
@@ -268,4 +408,4 @@ $("themebtn").addEventListener("click", () => setTheme(document.documentElement.
 try { setTheme(localStorage.getItem("theme") === "light" ? "light" : "dark"); } catch (_) { setTheme("dark"); }
 
 reset(); loadExamples();
-fetch(url("/api/info")).then(r => r.json()).then(i => { info = i; }).catch(() => {});
+fetch(url("/api/info")).then(r => r.json()).then(i => { info = i; if (i.upload) addUploadOption(i.upload.name, false); }).catch(() => {});

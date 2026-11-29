@@ -1,14 +1,14 @@
 """Run the agent through the organisers' scorer and write the results and a report.
 
     cd backend
-    python scripts/report.py                       # dev + dev_extra, writes outputs/
+    python scripts/report.py                       # all five sets, writes outputs/
     python scripts/report.py --outdir /tmp/out     # somewhere else
     python scripts/report.py --no-variants         # skip the rules-only / model-only comparison
 
 It writes into the output directory
     results.jsonl            one line per dev request, as `evaluate.py --log` writes it: the
                              "outputs on the public dev set" Round 1 asks for
-    results_dev_extra.jsonl  the same for data/dev_extra.jsonl
+    results_<set>.jsonl      the same for each set in data/ (dev_extra, dev_extra_brutal, dev_hinglish, dev_hinglish_brutal)
     report.md                the numbers for the abstract and the architecture note
 
 Scoring is done by the kit's own `evaluate.run`, `evaluate.score_one` and `evaluate.summarise`
@@ -33,7 +33,11 @@ sys.path.insert(0, str(BACKEND))
 import evaluate  # noqa: E402  (the kit's scorer)
 
 DEFAULT_DATASETS = (("dev", BACKEND / "dev.jsonl", "results.jsonl"),
-                    ("dev_extra", BACKEND / "data" / "dev_extra.jsonl", "results_dev_extra.jsonl"))
+                    ("dev_extra", BACKEND / "data" / "dev_extra.jsonl", "results_dev_extra.jsonl"),
+                    ("dev_extra_brutal", BACKEND / "data" / "dev_extra_brutal.jsonl", "results_dev_extra_brutal.jsonl"),
+                    ("dev_hinglish", BACKEND / "data" / "dev_hinglish.jsonl", "results_dev_hinglish.jsonl"),
+                    ("dev_hinglish_brutal", BACKEND / "data" / "dev_hinglish_brutal.jsonl",
+                     "results_dev_hinglish_brutal.jsonl"))
 VARIANTS = (("hybrid (default)", "agent.py"), ("rules only", "agent_heuristic.py"),
             ("learned model only", "agent_learned.py"))
 
@@ -186,13 +190,11 @@ def render_cost(data: Dict[str, Any], dev_requests: int) -> str:
                       table(("", ""), rows)])
 
 
-def render_variants(rows: Sequence[Tuple[str, Dict[str, Any], Dict[str, Any]]]) -> str:
-    header = ("agent", "dev score", "dev wrong commits", "dev earliness", "dev_extra score",
-              "dev_extra wrong commits", "dev_extra accuracy")
-    body = [(name, f"{d['summary']['score']:.1f}", d["summary"]["wrong_commits"],
-             f"{d['summary']['early_share']:.1%}", f"{e['summary']['score']:.1f}",
-             e["summary"]["wrong_commits"], f"{e['summary']['accuracy']:.3f}")
-            for name, d, e in rows]
+def render_variants(rows: Sequence[Tuple[str, Sequence[Dict[str, Any]]]]) -> str:
+    """One row per agent variant; for each set its score and wrong early commits."""
+    header = ("agent",) + tuple(f"{name} score / wrong commits" for name, _, _ in DEFAULT_DATASETS)
+    body = [(label, *[f"{d['summary']['score']:.1f} / {d['summary']['wrong_commits']}" for d in per_set])
+            for label, per_set in rows]
     return "\n".join(["## Agent variants", "", "The default asks the hand-coded rules while a value is fresh "
                       "or just followed by a pause, and the learned risk model once the state is calm. "
                       "The other two are kept for comparison.", "", table(header, body)])
@@ -236,8 +238,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if not args.no_variants:
         rows = []
         for label, file in VARIANTS:
-            pair = [measure(file, load_requests(p)) for _, p, _ in DEFAULT_DATASETS]
-            rows.append((label, pair[0], pair[1]))
+            rows.append((label, [measure(file, load_requests(p)) for _, p, _ in DEFAULT_DATASETS]))
         sections.append(render_variants(rows))
     (outdir / "report.md").write_text(render_report(sections), encoding="utf-8")
     print(f"report: {outdir / 'report.md'}")

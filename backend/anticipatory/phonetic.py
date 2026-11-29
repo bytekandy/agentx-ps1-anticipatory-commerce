@@ -10,7 +10,7 @@ It is a coarse, English-leaning approximation (no dictionary, no model). `BrandE
 catalogue brand, if exactly one, a run of heard words sounds like. That is a GUESS: callers must show it.
 """
 import re
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Dict, Iterable, Optional, Sequence, Tuple
 
 
 def sound_key(text: str) -> str:

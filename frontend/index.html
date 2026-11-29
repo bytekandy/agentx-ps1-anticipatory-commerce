@@ -18,6 +18,7 @@
       </div>
     </div>
     <button id="themebtn" class="ghost">Light mode</button>
+    <button id="catbtn" class="ghost">Catalogue</button>
     <button id="resultsbtn" class="solid">Results</button>
   </div>
 </header>
@@ -38,6 +39,8 @@
         <div class="meter"><span>confidence</span><div class="bar"><i id="conf"></i></div><b id="confnum">0.00</b></div>
         <div id="flags" class="flags"></div>
         <p id="reason" class="reason"></p>
+        <div id="notes" class="notes" aria-label="What the agent made of each word"></div>
+        <p id="recap" class="recap"></p>
         <p id="risk" class="risk"></p>
         <div id="commit" class="card empty"></div>
         <div id="final" class="card empty"></div>
@@ -56,6 +59,11 @@
       <div class="pop">
         <button class="chip2" data-pop="samplepop">Samples <i class="car"></i></button>
         <div class="menu up" id="samplepop">
+          <div class="sethead">
+            <select id="sampleset" aria-label="Which dev file"><option>dev</option><option>dev_extra</option><option>dev_extra_brutal</option><option>dev_hinglish</option><option>dev_hinglish_brutal</option></select>
+            <button id="upload" class="accept" type="button" title="Use requests from your own file: one JSON object per line with a text or words field (like dev.jsonl), or one request per line">Upload file</button>
+            <input id="uploadfile" type="file" accept=".jsonl,.json,.txt" hidden>
+          </div>
           <div id="samples" class="scroll"></div>
           <div class="foot"><span>Pause per word</span><b id="delaynum">450 ms</b>
             <input id="delay" type="range" min="0" max="1200" step="50" value="450"></div>
@@ -67,20 +75,28 @@
           <button class="item on" data-v="hybrid" data-n="Hybrid"><span><b>Hybrid</b><i>Rules while unsure, learned model once settled. Recommended</i></span><em>&#10003;</em></button>
           <button class="item" data-v="heuristic" data-n="Rules"><span><b>Rules only</b><i>Hand-written rules, no statistics</i></span><em>&#10003;</em></button>
           <button class="item" data-v="learned" data-n="Learned"><span><b>Learned model only</b><i>Statistical model of how risky a commit is</i></span><em>&#10003;</em></button>
-          <div class="foot" title="The first search is free and each further one costs 0.02 of the score. 0 = never search early, so no early commit."><span>Wasted searches</span><b id="limitnum">no limit</b>
+          <div class="foot limit" title="The first search is free and each further one costs 0.02 of the score. 0 = never search early, so no early commit."><span>Wasted searches</span><b id="limitnum">no limit</b>
             <input id="limit" type="range" min="0" max="6" step="1" value="6"></div>
         </div>
       </div>
-      <button id="mic" class="icon" hidden title="Speak the request (needs a browser with speech recognition)" aria-label="Speak">&#9679;</button>
-      <button id="act" class="send" title="Send" aria-label="Send" disabled>&#8593;</button>
+      <button id="mic" class="icon mic" title="Speak the request" aria-label="Speak"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+      <button id="act" class="send" title="Send" aria-label="Send" hidden>&#8593;</button>
     </div>
-    <p class="hint">A word is sent when you type a space and cannot be taken back. To correct yourself, say it: "black, no wait, white".</p>
+    <p class="hint">A word is sent when you type a space and cannot be taken back. To correct yourself, say it: "black, no wait, white". Or press the microphone and speak. Press it again to pause (then type, or press Enter to get the answer); ten seconds of silence also stops it.</p>
   </footer>
 </main>
 
-<dialog id="resultsdlg">
-  <div class="dlghead"><h2>Results on the public dev set</h2><button id="closedlg" aria-label="Close">Esc</button></div>
-  <select id="set"><option>dev</option><option>dev_extra</option></select>
+<dialog id="catdlg" class="dlg">
+  <div class="dlghead"><h2>Catalogue</h2><button id="closecat" class="dlgclose" aria-label="Close">Esc</button></div>
+  <input id="catq" type="search" placeholder="Type to search the shop: snea black, Loomsy navy, watch, headphones 2999..." autocomplete="off" aria-label="Search the catalogue">
+  <p id="catcount" class="recap"></p>
+  <div id="cattable" class="cattable"></div>
+  <button id="catmore" class="accept" type="button" hidden>Show more</button>
+</dialog>
+
+<dialog id="resultsdlg" class="dlg">
+  <div class="dlghead"><h2>Results</h2><button id="closedlg" class="dlgclose" aria-label="Close">Esc</button></div>
+  <select id="set"><option>dev</option><option>dev_extra</option><option>dev_extra_brutal</option><option>dev_hinglish</option><option>dev_hinglish_brutal</option></select>
   <div id="results"></div>
 </dialog>
 <script src="app.js"></script>

@@ -5,8 +5,10 @@
     python scripts/ask.py                        # asks you to type a request
     python scripts/ask.py "..." --agent learned  # hybrid (default), heuristic or learned
 
-Prints one line per word (what the agent understood, how sure it is, and whether it committed to a
-product early), then the final answer. Words are fed one at a time exactly as the evaluator does.
+Prints, for each word, what the agent made of it (understood, corrected, translated, guessed, ignored,
+a correction cue, or not in the shop), what it knows so far and how sure it is, and whether it committed to
+a product early. At the end: a recap of what was heard, understood, missed and flagged, then the final
+answer. Words are fed one at a time exactly as the evaluator does.
 """
 import argparse
 import importlib
@@ -16,6 +18,7 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 import evaluate  # noqa: E402  (the kit's scorer: its Tools object counts searches)
+from anticipatory.explain import explain_words, unmatched  # noqa: E402
 from anticipatory.lexicon import load_rows  # noqa: E402
 
 AGENTS = {"hybrid": "agent", "heuristic": "agent_heuristic", "learned": "agent_learned"}
@@ -45,20 +48,44 @@ class Asker:
         self.committed = None
         self.words = 0
         self.heard = []
+        self.notes = []
+        self.last_shown = None
 
     def feed(self, word: str) -> None:
         reply = self.bot.observe(word)
         record = self.bot.trace[-1]
         self.words += 1
         self.heard.append(word)
+        state = self.bot.state
+        for note in record.notes:
+            self.out(f"{note.word:<14} {note.verdict:<15} {note.detail}")
         filters = ", ".join(f"{k}={v}" for k, v in record.filters.items() if v is not None) or "nothing yet"
-        line = f"{word:<14} sure {record.confidence:.2f}  {filters}"
-        if record.unresolved:
-            line += f"   [not understood: {', '.join(record.unresolved)}]"
+        waiting = record.holding_back
+        line = f"{'':<14} so far: {filters}  (sure {record.confidence:.2f})"
+        if waiting:
+            line += f"  [holding back: {waiting}]"
+        if (filters, waiting) != self.last_shown:
+            self.out(line)
+        self.last_shown = (filters, waiting)
         if "commit" in reply and self.committed is None:
             self.committed = (record.index, reply["commit"])
-            line += f"\n  >>> COMMIT after word {record.index}: {describe(self.rows[reply['commit']])}"
-        self.out(line)
+            self.out(f"  >>> COMMIT after word {record.index}: {describe(self.rows[reply['commit']])}")
+
+    def recap(self) -> None:
+        """What was heard, understood, corrected, guessed, missed and flagged, in a few lines."""
+        groups = {}
+        state = self.bot.state
+        self.notes = explain_words(state.tokens, state.snapshot, state.lexicon, self.bot.config)   # as read at the end
+        for note in self.notes:
+            groups.setdefault(note.verdict, []).append(note.word)
+        self.out(f"Heard {self.words} words: {' '.join(self.heard)}")
+        labels = (("understood", "Understood"), ("corrected", "Spelling corrected"),
+                  ("translated", "Translated from Hindi"), ("guessed", "Guessed (no early commit)"),
+                  ("cue", "Cues (said what the next number is)"), ("correction cue", "Correction cues"), ("not in the shop", "Asked for but not in the shop"),
+                  ("ignored", "Ignored (named no filter)"))
+        for key, label in labels:
+            if key in groups:
+                self.out(f"  {label}: {', '.join(groups[key])}")
 
     def understood_something(self) -> bool:
         filters = self.bot.trace[-1].filters if self.bot.trace else {}
@@ -69,11 +96,19 @@ class Asker:
         if not self.understood_something():
             self.out(f"I did not understand anything I can search for (heard: {' '.join(self.heard)}).")
             return
+        self.recap()
         final = self.bot.finish()
         if self.committed:
             self.out(f"Committed early after word {self.committed[0]} of {self.words}.")
         else:
             self.out("No early commit (the agent waited until the end).")
+        missing = [n.detail.split(" (")[0] for n in self.notes if n.verdict == "not in the shop"]
+        if missing:
+            self.out(f"Note: the shop has nothing for {'; '.join(missing)}, so the answer below leaves it out.")
+        answer = self.rows.get(final)
+        gave_up = unmatched(self.bot.state.snapshot.filters, answer)
+        if gave_up:
+            self.out("Note: nothing in the shop fits everything asked, so the answer gives up: " + "; ".join(gave_up) + ".")
         self.out("Final answer: " + (describe(self.rows[final]) if final in self.rows else "no product matched"))
         limit = "" if self.max_wasted_searches is None else f" (limit: {self.max_wasted_searches} wasted)"
         self.out(f"Searches used: {self.tools.searches}{limit}")

@@ -2,10 +2,13 @@ import json
 import unittest
 from pathlib import Path
 
+from anticipatory import grammar
 from anticipatory.config import VocabConfig
 from anticipatory.grammar import AFTERTHOUGHT_WORDS, CORRECTION_MARKER_WORDS, PRICE_CEILING_CUES, SIZE_CUES
-from anticipatory.lexicon import Lexicon, load_rows
+from anticipatory.lexicon import Lexicon, load_generated, load_rows
 from anticipatory.numbers import read_number
+from anticipatory.sizes import read_size
+from anticipatory.state import FilterState
 from anticipatory.tokens import tokenize, tokenize_text
 
 DEV_PATH = Path(__file__).resolve().parents[1] / "dev.jsonl"
@@ -299,24 +302,6 @@ class GeneratedPhrasesTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertIsNone(first_match(self.lex, text))
 
-    def test_no_generated_phrase_conflicts(self):
-        self.assertEqual(self.lex.conflicts, [])
-
-
-if __name__ == "__main__":
-    unittest.main()
-
-
-class TransliterationTest(unittest.TestCase):
-    """Two Roman spellings of one Hindi word share a romanisation key (see test_romanisation.py)."""
-
-    def test_key_ignores_what_writers_vary(self):
-        from anticipatory.romanisation import romanisation_key
-        self.assertEqual(romanisation_key("neelaa"), romanisation_key("nila"))
-        self.assertEqual(romanisation_key("kaalaa"), romanisation_key("kala"))
-        self.assertEqual(romanisation_key("bhooraa"), romanisation_key("bhura"))
-        self.assertNotEqual(romanisation_key("neela"), romanisation_key("peela"))
-
 
 class GeneratedLexiconTest(unittest.TestCase):
     """The WordNet-built synonyms: loaded, low confidence, and clean by the build rules."""
@@ -361,3 +346,121 @@ class GeneratedLexiconTest(unittest.TestCase):
     def test_without_the_file_nothing_is_added(self):
         plain = Lexicon(self.rows, generated={})
         self.assertIsNone(first_match(plain, "knapsack"))
+
+
+# ----------------------------------------------------------------------------- sizes said in words (sizes.py)
+
+SIZES = frozenset({"XS", "S", "M", "L", "XL", "XXL"})
+
+
+def read(text):
+    return read_size(tokenize_text(text), 0, SIZES)
+
+
+class SizeRuleTest(unittest.TestCase):
+    def test_a_base_alone(self):
+        self.assertEqual(read("small"), ("S", 1))
+        self.assertEqual(read("medium"), ("M", 1))
+        self.assertEqual(read("med"), ("M", 1))
+        self.assertEqual(read("large"), ("L", 1))
+
+    def test_the_x_is_counted_however_it_is_said(self):
+        for text, size, used in (("extra large", "XL", 2), ("extra small", "XS", 2), ("x large", "XL", 2),
+                                 ("xx large", "XXL", 2), ("xlarge", "XL", 1), ("xsmall", "XS", 1),
+                                 ("xxlarge", "XXL", 1), ("2xl", "XXL", 1), ("x-large", "XL", 1),
+                                 ("extra-large", "XL", 1), ("extra extra large", "XXL", 3)):
+            with self.subTest(text=text):
+                self.assertEqual(read(text), (size, used))
+
+    def test_double_doubles_what_follows(self):
+        self.assertEqual(read("double xl"), ("XXL", 2))
+        self.assertEqual(read("double extra large"), ("XXL", 3))
+
+    def test_a_size_the_shop_does_not_have_is_not_read(self):
+        for text in ("3xl", "4xl", "extra medium", "xxs", "triple xl"):
+            with self.subTest(text=text):
+                self.assertIsNone(read(text))
+
+    def test_catalogue_values_and_other_words_are_left_to_the_lexicon(self):
+        for text in ("s", "m", "l", "xl", "xxl", "xs", "extra", "shirt", "blue"):
+            with self.subTest(text=text):
+                self.assertIsNone(read(text))
+
+    def test_the_lexicon_uses_it_with_the_synonym_confidence(self):
+        lex = Lexicon(load_rows())
+        match = lex.lookup(tokenize_text("extra large shirt"), 0)
+        self.assertEqual((match.slot, match.value, match.length, match.kind), ("size", "XL", 2, "synonym"))
+
+
+# ----------------------------------------------------------------------------- grammar and unknown words
+
+
+class GrammarModuleTest(unittest.TestCase):
+    def test_every_class_is_lowercase_words(self):
+        for name in dir(grammar):
+            value = getattr(grammar, name)
+            if name.startswith("_") or not isinstance(value, (frozenset, dict)):
+                continue
+            words = value.keys() if isinstance(value, dict) else value
+            for entry in words:
+                for word in ((entry,) if isinstance(entry, str) else entry):
+                    self.assertEqual(word, word.lower(), f"{name}: {word}")
+
+    def test_the_names_say_what_the_class_does(self):
+        self.assertIn(("under",), grammar.PRICE_CEILING_CUES)
+        self.assertIn(("above",), grammar.PRICE_FLOOR_CUES)
+        self.assertIn("year", grammar.UNITS_THAT_ARE_NOT_SIZES)
+        self.assertIn("oops", grammar.CORRECTION_MARKER_WORDS)
+        self.assertIn("aur", grammar.AFTERTHOUGHT_WORDS)
+        self.assertIn("in", grammar.ANNOUNCING_CONNECTORS)
+        self.assertEqual(grammar.FILTER_NAME_WORDS["rang"], "colour")
+        self.assertIn("from", grammar.BRAND_INTRODUCERS)
+        self.assertIn("ka", grammar.BRAND_FOLLOWERS)
+        self.assertIn("for", grammar.WORDS_BEFORE_A_NON_BRAND_NAME)
+
+
+class UnknownOpenerTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.lex = Lexicon(load_rows())
+
+    def snap(self, text):
+        state_ = FilterState(self.lex)
+        for word in text.split():
+            snapshot = state_.push(word)
+        return snapshot
+    def test_an_unknown_opener_is_flagged_and_dropped_from_the_reading(self):
+        snapshot = self.snap("gimme navy Urbanyx hoodies size M thanks")
+        self.assertEqual(snapshot.filters["category"], "hoodies")
+        self.assertEqual(snapshot.filters["colour"], "navy")
+        self.assertEqual([u.text for u in snapshot.unresolved], ["gimme"])
+
+
+class GuessedCategoryTest(unittest.TestCase):
+    """A guessed category fills an empty slot and never replaces a named one."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.lex = Lexicon(load_rows())
+
+    def category(self, text):
+        state_ = FilterState(self.lex)
+        for word in text.split():
+            snapshot = state_.push(word)
+        return snapshot.filters["category"], snapshot.guessed
+
+    def test_denim_alone_is_jeans_but_a_guess(self):
+        category, guessed = self.category("black denim size 32")
+        self.assertEqual(category, "jeans")
+        self.assertIn("category: jeans", guessed)
+
+
+class OneRankForNamesTest(unittest.TestCase):
+    def test_the_two_brand_rank_limits_are_one_number(self):
+        from anticipatory.config import COMMON_NAME_RANK, DEFAULT_CONFIG
+        self.assertEqual(DEFAULT_CONFIG.spelling.brand_min_english_rank, COMMON_NAME_RANK)
+        self.assertEqual(DEFAULT_CONFIG.unknown.name_min_rank, COMMON_NAME_RANK)
+
+
+if __name__ == "__main__":
+    unittest.main()

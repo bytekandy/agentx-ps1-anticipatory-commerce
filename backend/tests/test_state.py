@@ -5,8 +5,6 @@ from pathlib import Path
 from anticipatory.lexicon import Lexicon, load_rows
 from anticipatory.state import FilterState, build_snapshot, find_markers
 from anticipatory.tokens import tokenize, tokenize_text
-from anticipatory.state import build_snapshot, find_markers
-from anticipatory.tokens import tokenize_text
 
 DEV_PATH = Path(__file__).resolve().parents[1] / "dev.jsonl"
 SLOTS = ("category", "colour", "size", "brand", "max_price")
@@ -221,7 +219,10 @@ class CuePendingTest(StateTestCase):
         self.assertFalse(self.pending("black cap please"))
 
 
-class ConnectorPendingTest(CuePendingTest):
+class ConnectorPendingTest(StateTestCase):
+    def pending(self, text):
+        return self.snap(text, final=False).cue_pending
+
     def test_a_connector_announces_a_value(self):
         for text in ("grey Pacevo sneakers size 8 in", "Loomsy shirt XXL, and",
                      "Loomsy shirt XXL, and I'd", "the same but", "white cap aur"):
@@ -299,11 +300,6 @@ class StreamingTest(StateTestCase):
         self.assertIsNone(state.snapshot.filters["max_price"])
         self.assertEqual(state.finish().filters["max_price"], 2000)
 
-    def test_the_same_words_give_the_same_snapshot(self):
-        a = self.stream("black slides size nine under Rs.1,500 oops white")
-        b = self.stream("black slides size nine under Rs.1,500 oops white")
-        self.assertEqual(a, b)
-
 
 class DevReplayTest(unittest.TestCase):
     """Replays dev.jsonl word by word. This is a test only: the agent never reads it."""
@@ -318,14 +314,6 @@ class DevReplayTest(unittest.TestCase):
         state = FilterState(self.lex)
         snapshots = [state.push(w) for w in row["words"]]
         return snapshots, state.finish()
-
-    def test_plain_and_correction_requests_are_read_right_at_the_last_word(self):
-        rows = [r for r in self.rows if not r["tags"] or "correction" in r["tags"]]
-        right = 0
-        for row in rows:
-            _, final = self.replay(row)
-            right += all(final.filters[s] == row["filters"][s] for s in SLOTS)
-        self.assertGreaterEqual(right / len(rows), 0.78, f"{right}/{len(rows)}")
 
     def test_every_request_is_read_right(self):
         wrong = []

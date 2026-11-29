@@ -14,8 +14,10 @@ tokens and returns tokens; none of them knows what a colour or a category is.
 mentions are guesses) and which a translation changed (also guesses; `firm` when the word has one
 possible meaning).
 """
+import re
 from dataclasses import dataclass, replace
-from typing import Dict, FrozenSet, List, Sequence, Tuple
+from pathlib import Path
+from typing import Callable, Dict, FrozenSet, List, Optional, Sequence, Tuple
 
 from .grammar import AFTERTHOUGHT_WORDS, CORRECTION_MARKER_WORDS, SIZE_CUES
 from .lexicon import Lexicon
@@ -169,3 +171,95 @@ def correct_words(tokens: Sequence[Token], lexicon: Lexicon) -> CorrectedWords:
 def correct_typos(tokens: List[Token], lexicon: Lexicon) -> Tuple[List[Token], FrozenSet[int]]:
     """Noisy-channel spelling correction of the words that name a product (`spelling.py`)."""
     return lexicon.corrector.correct_tokens(tokens)
+
+
+# ----------------------------------------------------------------------------- romanisation key
+# One key for the many ways people write the same Hindi word in Roman letters. Hindi has no fixed Roman
+# spelling: the colour "neela" is typed neela, nila, neelaa, neeli; the number "chhe" is chhe, che, chhah.
+# Two spellings of one word share a KEY: the word with the differences writers are free to make taken out.
+# Each rule below is one fact about how Hindi is written in Roman letters, and a function so it can be
+# read, tested and changed alone. Checked against 30,000 spelling variants from the Dakshina dataset: the
+# key merges about a third of them and almost never merges two different words (`scripts/dakshina_probe.py`).
+
+def aspirated_ch_is_written_with_or_without_the_h(word: str) -> str:
+    """Hindi has a plain "ch" and an aspirated "chh"; many writers use one for both ("chhota", "chota")."""
+    return word.replace("chh", "ch")
+
+
+def a_long_vowel_is_written_with_a_doubled_letter(word: str) -> str:
+    """A long vowel is often written doubled: "aa" is a long "a", "ii" and "ee" a long "i", "uu" and "oo" a
+    long "u" ("kaala"/"kala", "neela"/"nila", "bhoora"/"bhura"). The length is not part of the word's
+    identity for matching, so the doubled form becomes the short one."""
+    for long_form, short_form in (("aa", "a"), ("ee", "i"), ("ii", "i"), ("oo", "u"), ("uu", "u")):
+        word = word.replace(long_form, short_form)
+    return word
+
+
+def v_and_w_are_one_sound(word: str) -> str:
+    """Hindi has one sound where English has "v" and "w": "paanch hazaar" has neither contrast, "vale" and
+    "wale" are the same word."""
+    return word.replace("w", "v")
+
+
+def a_repeated_letter_or_ch_is_written_once(word: str) -> str:
+    """Hindi spelling doubles consonants for length ("chhabbis"/"chhabis", "pachchis"/"pachis"): a run of
+    one letter, or of the two-letter "ch", counts once."""
+    return re.sub(r"(ch)\1+", r"\1", re.sub(r"(.)\1+", r"\1", word))
+
+
+KEY_RULES: Tuple[Callable[[str], str], ...] = (
+    aspirated_ch_is_written_with_or_without_the_h,
+    a_long_vowel_is_written_with_a_doubled_letter,
+    v_and_w_are_one_sound,
+    a_repeated_letter_or_ch_is_written_once,
+)
+
+
+def romanisation_key(word: str) -> str:
+    """The key of `word`: two spellings of one Hindi word have the same key."""
+    word = word.lower()
+    for rule in KEY_RULES:
+        word = rule(word)
+    return word
+
+
+# ----------------------------------------------------------------------------- Hinglish dictionary
+# `data/hinglish_dictionary.tsv` is built by `scripts/build_hinglish_dictionary.py` from three public
+# sources chained together: Dakshina (how Hindi is typed in Roman letters), MUSE and Wiktionary (what
+# each Hindi word means in English). Each line is `roman<TAB>count<TAB>english,english,...`, the most
+# attested Hindi word first (so "kala" gives black before art). `gloss_hindi` takes the first meaning its
+# English side can use; a spelling Dakshina never saw ("baarah") is found through the romanisation key.
+
+DEFAULT_PATH = Path(__file__).resolve().parent / "data" / "hinglish_dictionary.tsv"
+
+
+class HinglishDictionary:
+    def __init__(self, entries: Dict[str, Tuple[int, List[str]]]):
+        self._entries = entries
+        self._key = romanisation_key
+        by_key: Dict[str, Tuple[int, str]] = {}
+        for roman, (count, _) in entries.items():
+            k = romanisation_key(roman)
+            if k not in by_key or count > by_key[k][0]:
+                by_key[k] = (count, roman)
+        self._by_key = {k: roman for k, (_, roman) in by_key.items()}
+
+    @classmethod
+    def load(cls, path: Optional[Path] = None) -> Optional["HinglishDictionary"]:
+        """The dictionary, or None when the file is missing (the agent then reads as before)."""
+        try:
+            entries = {}
+            for line in (path or DEFAULT_PATH).read_text(encoding="utf-8").splitlines():
+                roman, count, english = line.split("\t")
+                entries[roman] = (int(count), english.split(","))
+            return cls(entries)
+        except (OSError, ValueError):
+            return None
+
+    def meanings(self, roman: str) -> List[str]:
+        """English meanings of the spelling, or of the most-used attested spelling that shares its
+        romanisation key. Empty if there are none."""
+        if roman in self._entries:
+            return self._entries[roman][1]
+        similar = self._by_key.get(self._key(roman))
+        return self._entries[similar][1] if similar else []

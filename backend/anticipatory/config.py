@@ -5,15 +5,15 @@ logic modules contain no magic numbers. Later stages append blocks (slots, state
 `Config`; they do not edit existing ones.
 """
 from dataclasses import dataclass, field
-from typing import Optional, Tuple
+from typing import Optional
 
 
 COMMON_NAME_RANK = 2000
 """English frequency rank (60,000-word list) below which a word is an ordinary word, not a name: days and
 months (friday 914, december 384) are under it, brand names are over it (nike 5380, adidas 7266, puma 12123).
 One number for both uses: the spelling of a misspelt brand (`SpellingConfig.brand_min_english_rank`) and
-the unknown-name detector (`UnknownConfig.name_min_rank`). Re-checked on all six test sets: any value from
-500 to 8000 changes no score (Stage 20), so it cannot be fitted to them."""
+the unknown-name detector (`UnknownConfig.name_min_rank`). Re-checked on the six test sets of Stage 20 (the old sets, archived in
+`data/archive/`): any value from 500 to 8000 changed no score, so it cannot be fitted to them."""
 
 
 @dataclass(frozen=True)
@@ -25,7 +25,7 @@ class VocabConfig:
     confidence_variant: float = 0.90    # plural, hyphen or spacing variant of such a word
     confidence_synonym: float = 0.85    # a synonym we listed ("slides" for sandals)
     confidence_generated: float = 0.75  # a synonym taken from WordNet, not listed by hand
-    confidence_translated: float = 0.70 # a word read through its English meaning (translate.py)
+    confidence_translated: float = 0.70 # a word read through its English meaning (correction.py)
     confidence_translated_firm: float = 0.80  # the same, when the word has only one usable meaning
     confidence_fuzzy: float = 0.60      # a word that had to be spell-corrected (Stage 7)
     confidence_learned: float = 0.60    # a word taught by earlier requests (learned_lexicon.json)
@@ -114,10 +114,10 @@ class PolicyConfig:
 
     # The commit rule is an expected-value comparison built from the score formula: a commit is
     # worth it when P(wrong) is below `break_even_risk(words_saved)`. These are the formula's
-    # numbers: 0.6 points for a whole request of earliness, 13.3 words on average (dev's mean; the mean over
-    # all six test sets is 11.4, and using it scores 0.1 to 0.2 higher on the real sets but doubles the wrong
-    # early commits on 6,000 synthetic requests (9 against 6, and 7 against 3): kept on purpose, a wrong
-    # commit costs 1.0), and the
+    # numbers: 0.6 points for a whole request of earliness, 13.3 words on average (dev's mean). On the six
+    # old test sets (Stage 20) the mean was 11.4, and using it scored 0.1 to 0.2 higher but doubled the wrong
+    # early commits on 6,000 synthetic requests (9 against 6, and 7 against 3). On the current five sets the
+    # mean is 15.4 (the brutal sets are long). Kept at dev's 13.3 on purpose: a wrong commit costs 1.0. And the
     # share of earliness a wrong commit typically forfeits on top of its -1.0.
     earliness_weight: float = 0.6
     avg_request_words: float = 13.3

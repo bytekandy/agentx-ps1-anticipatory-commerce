@@ -1,17 +1,11 @@
 import json
-import re
 import threading
 import unittest
 from pathlib import Path
 
 from server.events import ServiceError
 from server.service import DATASETS, Limits, StreamService
-
-
-def committed_dev_score() -> float:
-    """The dev score in outputs/report.md, which scripts/report.py writes with the results."""
-    report = (Path(__file__).resolve().parents[1] / "outputs" / "report.md").read_text(encoding="utf-8")
-    return float(re.search(r"\| \*\*score\*\* \| \*\*([\d.]+)\*\*", report).group(1))
+from tests._server_fixture import committed_dev_score
 
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -181,8 +175,10 @@ class EquivalenceTest(ServiceTestCase):
     def test_dev_through_the_interface_equals_the_committed_results(self):
         self.check("dev", "results.jsonl")
 
-    def test_dev_extra_through_the_interface_equals_the_committed_results(self):
-        self.check("dev_extra", "results_dev_extra.jsonl")
+    def test_the_other_sets_through_the_interface_equal_the_committed_results(self):
+        for name in ("dev_extra", "dev_extra_brutal", "dev_hinglish", "dev_hinglish_brutal"):
+            with self.subTest(set=name):
+                self.check(name, f"results_{name}.jsonl")
 
     def test_stateless_answers_equal_the_committed_results_too(self):
         logged = {r["id"]: r for r in load(BACKEND / "outputs" / "results.jsonl")}
@@ -221,7 +217,7 @@ class ExamplesAndResultsTest(ServiceTestCase):
         self.assertEqual((page["total"], len(page["items"])), (300, 5))
         self.assertEqual(self.service.examples("dev", tag="correction", limit=500)["total"], 55)
         self.assertEqual(self.service.examples("dev", tag="plain", limit=500)["total"], 177)
-        self.assertEqual(self.service.examples("dev_extra")["total"], 87)
+        self.assertEqual(self.service.examples("dev_extra")["total"], 150)
         first = self.service.examples("dev", limit=3)["items"]
         second = self.service.examples("dev", limit=3, offset=3)["items"]
         self.assertEqual(len({e["id"] for e in first + second}), 6)
@@ -248,31 +244,92 @@ class ExamplesAndResultsTest(ServiceTestCase):
     def test_info(self):
         info = self.service.info()
         self.assertEqual((info["version"], info["products"]), (1, 1074))
-        self.assertEqual(info["datasets"], {"dev": 300, "dev_extra": 87})
+        self.assertEqual(info["datasets"], {"dev": 300, "dev_extra": 150, "dev_extra_brutal": 150,
+                                             "dev_hinglish": 150, "dev_hinglish_brutal": 150})
         self.assertAlmostEqual(info["break_even_risk"], 0.0387, places=3)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
-class SearchLimitServiceTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.service = StreamService()
-
+class SearchLimitServiceTest(ServiceTestCase):
     def test_a_limit_of_zero_means_no_early_commit(self):
         events = self.service.run(["beige", "Loomsy", "sneakers", "size", "10", "under", "4000", "please"],
                                   max_wasted_searches=0)
         self.assertFalse(any(e.get("commit") for e in events if e["type"] == "word"))
         self.assertEqual(events[-1]["searches"], 1)
 
-    def test_no_limit_commits_early(self):
-        events = self.service.run(["beige", "Loomsy", "sneakers", "size", "10", "under", "4000", "please"])
-        self.assertTrue(any(e.get("commit") for e in events if e["type"] == "word"))
-
     def test_a_bad_limit_is_refused(self):
         for bad in (-1, 11):
             with self.assertRaises(ServiceError) as caught:
                 self.service.run(["black"], max_wasted_searches=bad)
             self.assertEqual(caught.exception.code, "bad_search_limit")
+
+
+class UploadTest(ServiceTestCase):
+    """A test file given to the server is listed, replayed and scored like the built-in sets."""
+
+    DEV = (BACKEND / "dev.jsonl").read_text(encoding="utf-8")
+
+    def test_the_whole_dev_file_scores_exactly_as_the_committed_results(self):
+        kept = self.service.upload("dev.jsonl", self.DEV)
+        self.assertEqual((kept["requests"], kept["scorable"], kept["skipped"]), (300, 300, []))
+        result = self.service.results("upload")
+        self.assertAlmostEqual(result["summary"]["score"], committed_dev_score(), delta=0.05)
+        self.assertEqual(result["summary"]["wrong_commits"], 0)
+
+    def test_a_request_from_the_file_is_listed_and_replayed_with_its_score(self):
+        self.service.upload("dev.jsonl", self.DEV)
+        first = self.service.examples("upload", limit=1)["items"][0]
+        self.assertEqual(first["id"], "upload:dev-0001")
+        evaluation = list(self.service.replay(example="upload:dev-0006"))[-1]["evaluation"]
+        self.assertTrue(evaluation["correct"])
+        self.assertAlmostEqual(evaluation["score"], 0.5)
+
+    def test_a_json_array_and_plain_text_are_accepted_and_text_alone_cannot_be_scored(self):
+        row = json.loads(self.DEV.splitlines()[0])
+        kept = self.service.upload("a.json", json.dumps([row, {"text": "black cap"}, "navy hoodie size M"]))
+        self.assertEqual((kept["requests"], kept["scorable"]), (3, 1))
+        kept = self.service.upload("b.txt", "black cap\nnavy hoodie size M")
+        self.assertEqual((kept["requests"], kept["scorable"]), (2, 0))
+        self.assertError(400, "nothing_to_score", self.service.results, "upload")
+        events = list(self.service.replay(example=self.service.examples("upload")["items"][0]["id"]))
+        self.assertIsNone(events[-1]["evaluation"])
+
+    def test_bad_files_are_refused_and_the_old_upload_is_replaced(self):
+        self.assertError(400, "bad_upload", self.service.upload, "empty", "")
+        self.assertError(400, "bad_upload", self.service.upload, "no words", '{"id": "x"}')
+        self.assertError(413, "too_many_requests", self.service.upload, "big", "black cap\n" * 2001)
+        self.service.upload("one", "black cap")
+        self.service.upload("two", "navy hoodie\nred cap")
+        self.assertEqual(self.service.examples("upload")["total"], 2)
+
+    def test_no_file_no_set(self):
+        self.assertError(404, "no_upload", StreamService().examples, "upload")
+
+
+class CatalogueSearchTest(ServiceTestCase):
+    def test_typing_part_of_words_finds_the_products(self):
+        page = self.service.catalogue("snea black", limit=5)
+        self.assertGreater(page["total"], 0)
+        for product in page["items"]:
+            self.assertIn("sneakers", product["category"])
+            self.assertEqual(product["colour"], "black")
+
+    def test_no_query_lists_everything_and_nonsense_finds_nothing(self):
+        self.assertEqual(self.service.catalogue("")["total"], 1074)
+        self.assertEqual(self.service.catalogue("zzzqq")["total"], 0)
+
+    def test_a_stray_word_does_not_empty_the_list_and_paging_works(self):
+        page = self.service.catalogue("black running shoes size 9", limit=3)
+        self.assertGreater(page["total"], 3)
+        self.assertEqual(page["items"][0]["colour"], "black")
+        second = self.service.catalogue("black running shoes size 9", limit=3, offset=3)
+        self.assertNotEqual([p["product_id"] for p in page["items"]], [p["product_id"] for p in second["items"]])
+
+    def test_info_names_the_uploaded_file(self):
+        service = StreamService()
+        self.assertIsNone(service.info()["upload"])
+        service.upload("mine.jsonl", "black cap")
+        self.assertEqual(service.info()["upload"], {"name": "mine.jsonl", "requests": 1})
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -19,7 +19,6 @@ Standard library only. The data is untrusted input: it is only read as text and 
 import argparse
 import collections
 import itertools
-import os
 import re
 import sys
 import tempfile
@@ -28,7 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from anticipatory.lexicon import Lexicon  # noqa: E402
-from anticipatory.romanisation import romanisation_key  # noqa: E402
+from anticipatory.correction import romanisation_key  # noqa: E402
 from anticipatory.tokens import english_words  # noqa: E402
 
 URL = "https://storage.googleapis.com/gresearch/dakshina/dakshina_dataset_v1.0.tar"

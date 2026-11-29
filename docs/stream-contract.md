@@ -9,9 +9,10 @@ from the same typed models the server validates every response against.
 ## 1. What it is, and what it is not
 - It lets a client feed a shopping request to the agent **one word at a time** and receive, after
   each word, the agent's full **trace record**: what it read, how sure it is, what it did and why.
-- It also **replays** a whole request on a timer (for demos) and serves the dev examples and the
-  committed results.
-- It adds no decisions of its own. For all 387 dev and `dev_extra` requests, what it reports (final
+- It also **replays** a whole request on a timer (for demos), serves the five test sets and their
+  committed results, scores a test file you upload, searches the catalogue as you type, and turns
+  speech into words (section 7b).
+- It adds no decisions of its own. For all 900 requests of the five test sets, what it reports (final
   answer, commit word and product, search count, score) is identical to the committed results of
   the kit's own harness, over the WebSocket, the stateless REST calls and the replay alike.
 - It is a demo and UI interface, not part of what the competition harness runs. **The agent
@@ -96,13 +97,16 @@ nothing.
 | `POST /api/feedback` | The shopper accepted this product for this request; the agent remembers what words it could not place probably meant (`learned_lexicon.json`, read at the next start). Body: `{"words": ["black", "clogs"], "product_id": "P0001"}` | `200 {"learned": [...]}` |
 | `POST /api/run` | Every event of a whole request at once. Same body | `200 {"events": [...]}` |
 | `GET /api/replay?text=...` or `?example=dev-0006` | Stream a whole request as server-sent events. Also `agent=`, `max_wasted_searches=` (0 to 10, see below) and `delay_ms=` (default 400, capped at 2000) | `200` event stream |
-| `GET /api/examples?set=dev&tag=correction&limit=50&offset=0` | List dev or dev_extra requests (`set`: `dev`, `dev_extra`; `tag` optional, `plain` allowed) | `200` list |
+| `GET /api/examples?set=dev&tag=correction&limit=50&offset=0` | List the requests of a test set (`set`: `dev`, `dev_extra`, `dev_extra_brutal`, `dev_hinglish`, `dev_hinglish_brutal`, or `upload` after an upload; `tag` optional, `plain` allowed) | `200` list |
 | `GET /api/examples/{id}` | One example with its gold answer | `200` detail |
+| `GET /api/catalogue?q=snea+black&limit=50&offset=0` | Search the shop's products as you type: every word typed must start a word of the product (a word that starts no product word, such as "size", is ignored; title, brand, category, colour, size, price, description); title-side matches rank first, then cheaper. If no product matches every word, the ones matching most words are shown. No `q` lists the catalogue by id. `limit` is capped at 500 | `200` page of products |
+| `POST /api/upload` | Keep a test file in memory as the set `upload` (body `{"name", "data"}`, `data` is the file text in dev.jsonl format, up to 5 MB and 2,000 requests). It is then listed with `GET /api/examples?set=upload`, replayed and scored with `example=upload:<id>`, and scored whole with `GET /api/results/upload` | `200` upload summary |
 | `GET /api/results/{set}` | The committed results of the final agent on a set, summarised with the kit's scorer, with the kit baseline | `200` results |
 | `WS /api/ws?agent=hybrid&request_id=abc` | Live, pushed (section 7) | upgrade |
+| `WS /api/voice` | Speech to words (section 7b): audio in, words out | upgrade |
 
 `agent` is `hybrid` (default, the submitted agent), `heuristic` (rules only) or `learned` (model only).
-Request bodies are limited to 16 KB. Interactive documentation of the REST endpoints: `/docs`.
+Request bodies are limited to 16 KB (5 MB for `/api/upload`). Interactive documentation of the REST endpoints: `/docs`.
 
 ## 7. The WebSocket protocol
 Connect to `/api/ws` (optionally `?agent=`, `?request_id=`, `?max_wasted_searches=`, `?api_key=`). Messages are JSON text.
@@ -119,6 +123,25 @@ Connect to `/api/ws` (optionally `?agent=`, `?request_id=`, `?max_wasted_searche
 The server closes the connection when the run cannot continue (`too_many_words`), after 5 minutes
 without a message (code `1001`), or if a message is larger than 16 KB. A missing or wrong API key
 is refused during the handshake with `HTTP 403`.
+
+### 7b. The voice WebSocket (`/api/voice`)
+Speech input that works in any browser that has a microphone, because the recognition is done here, not in
+the browser. The page uses the browser's own speech recognition first when it has one (Chrome, Edge) and this
+endpoint otherwise, or when the browser's fails; `?voice=server` on the page address forces this one. It needs
+the optional `vosk` package and the 37 MB speech model (`python scripts/listen.py --download`); without them
+the first message is an `error` with code `voice_unavailable`. Connect (optionally `?api_key=`, `?brand_ear=0`), then send **binary**
+messages of 16 kHz, 16-bit, mono PCM audio, and the text message `{"stop": true}` when done. The server pushes:
+
+| Message | Meaning |
+|---|---|
+| `{"type": "ready", "sample_rate": 16000}` | The recogniser is loaded; start sending audio |
+| `{"type": "partial", "text": "beige looms"}` | The transcript so far (it may still change; show it, do not send it) |
+| `{"type": "word", "word": "Loomsy", "note": "heard \"looms see\", read as Loomsy"}` | A word that can no longer change, ready to send to `/api/ws`; `note` is set when a brand name was put back by sound (a guess) |
+| `{"type": "over"}` | Ten seconds of silence after speech: the request is over. The page pauses (the shopper may type the rest) and sends `{"finish": true}` to `/api/ws` only on Enter or the arrow |
+| `{"type": "idle"}` | Nothing at all was said for ten seconds: the page stops listening |
+| `{"type": "error", ...}` | `voice_unavailable`, or `voice_too_long` (a session is at most 120 seconds of audio) |
+
+This endpoint decides nothing about products. The page sends each `word` to `/api/ws` exactly as it would a typed one.
 
 ## 8. Events
 ### start
@@ -140,7 +163,9 @@ where the agent committed.
            "filters": {"category": "sneakers", "colour": "beige", "size": null, "brand": "Loomsy", "max_price": null},
            "confidence": 0.95, "settled": true, "correction_pending": false, "pending_slots": [],
            "searched": false, "n_candidates": null, "action": "wait", "product_id": null,
-           "risk": null, "reason": "size not known", "unresolved": []},
+           "risk": null, "reason": "size not known", "unresolved": [],
+           "notes": [{"word": "sneakers", "verdict": "understood", "detail": "category = sneakers"}],
+           "holding_back": null},
  "commit": null, "committed": null, "searches": 0}
 ```
 The commit word of the same request:
@@ -150,7 +175,9 @@ The commit word of the same request:
            "filters": {"category": "sneakers", "colour": "beige", "size": "10", "brand": "Loomsy", "max_price": 3000},
            "confidence": 0.95, "settled": true, "correction_pending": false, "pending_slots": [],
            "searched": true, "n_candidates": 1, "action": "commit", "product_id": "P0081",
-           "risk": 0.0203, "reason": "one product matches and the risk is low", "unresolved": []},
+           "risk": 0.0203, "reason": "one product matches and the risk is low", "unresolved": [],
+           "notes": [{"word": "please", "verdict": "ignored", "detail": "names no filter"}],
+           "holding_back": null},
  "commit": {"seq": 8, "product_id": "P0081",
             "product": {"product_id": "P0081", "title": "Loomsy Street Sneakers, Beige", "brand": "Loomsy",
                         "category": "sneakers", "colour": "beige", "size": "10", "price": 2899,
@@ -167,6 +194,8 @@ The commit word of the same request:
 | `correction_pending` | A correction marker ("oops", "make that"...) was heard and its replacement has not come |
 | `pending_slots` | Slots whose number may still grow, e.g. `["max_price"]` after "under two thousand" |
 | `unresolved` | What the shopper asked for that nothing in the shop answers to, e.g. `["brand: nike", "size: 14"]`. The agent does not commit early while this is non-empty |
+| `notes` | What the agent made of the word just heard, one entry per word: `verdict` is `understood`, `corrected` (a misspelt word read as a shop word), `translated` (a Hindi word glossed), `guessed` (a reading with no cue behind it, never used for an early commit), `cue` ("size", "under"), `correction cue` ("oops", "make that"), `not in the shop` (asked for but not sold) or `ignored`; `detail` is a short sentence ("colour = navy"). Empty past the live window |
+| `holding_back` | Why the agent is not ready to commit yet ("a correction is on its way", "a cue was heard and its value has not come"...), or `null` |
 | `searched` / `n_candidates` | Whether a (counted) search was made after this word and how many products matched |
 | `action` | `wait` or `commit` |
 | `risk` | The estimated chance the commit is wrong, when the agent got as far as weighing it; compare with `info.break_even_risk` |
@@ -180,11 +209,11 @@ The commit word of the same request:
  "product": {"...": "as above"},
  "filters": {"category": "sneakers", "colour": "beige", "size": "10", "brand": "Loomsy", "max_price": 3000},
  "unresolved": [], "commit": {"seq": 8, "product_id": "P0081", "product": {"...": "as above"}},
- "searches": 1, "evaluation": null}
+ "searches": 1, "evaluation": null, "not_matched": []}
 ```
 `final_product_id` / `product` are the answer after the whole request was re-read (they can be
 `null` if nothing matched). `commit` is the early commit, or `null` if the agent never committed.
-`evaluation` is `null` for free text. For a replayed dev example it holds the kit's own scoring:
+`not_matched` lists what was asked for that the answer does not have, because nothing in the shop fits every filter and the search gave one up (for example `["colour: asked blue, the answer is black"]`); it is empty when the answer fits everything. `evaluation` is `null` for free text. For a replayed dev example it holds the kit's own scoring:
 ```json
 {"target": "P0982", "target_product": {"...": "..."}, "correct": true, "wrong_commits": 0,
  "early_words": 2, "early_share": 0.1667, "oracle_share": 0.25, "searches": 1, "score": 0.5,
@@ -222,15 +251,15 @@ Every error is JSON `{"error": {"code": "...", "message": "..."}}` with the righ
 | Status | `code` | When |
 |---|---|---|
 | 400 | `bad_word` | Not a string, empty, contains spaces, or longer than 100 characters |
-| 400 | `bad_json`, `bad_request` | The body or message is not what the endpoint takes (missing or mistyped fields, an empty word list, replay needs exactly one of `text`, `example`, a non-numeric number) |
+| 400 | `bad_json`, `bad_request`, `bad_upload`, `nothing_to_score` | The body or message is not what the endpoint takes (missing or mistyped fields, an empty word list, replay needs exactly one of `text`, `example`, a non-numeric number) |
 | 400 | `unknown_agent` | `agent` is not one of the listed names |
 | 400 | `bad_search_limit` | `max_wasted_searches` is not a whole number from 0 to 10 |
 | 400 | `text_too_long` | A replayed text over 4000 characters |
 | 401 | `unauthorized` | A key is required and was missing or wrong |
-| 404 | `unknown_example`, `unknown_set`, `no_results`, `not_found` | No such thing |
+| 404 | `unknown_example`, `unknown_set`, `no_results`, `no_upload`, `not_found` | No such thing |
 | 405 | `method_not_allowed` | The path exists but not for that method |
 | 409 | `run_finished` | A word or a second finish sent to a finished run (WebSocket) |
-| 413 | `too_many_words`, `body_too_large` | More than 500 words in a request, or a body over 16 KB |
+| 413 | `too_many_words`, `body_too_large`, `too_many_requests` | More than 500 words in a request, a body over 16 KB (5 MB for `/api/upload`), or more than 2,000 requests in an uploaded file |
 | 500 | `internal` | A bug; the message is generic on purpose |
 
 ## 10. Limits, and what is still not covered
@@ -246,8 +275,8 @@ Fixed by using the libraries (these were the honest limits of the first, standar
 - **Body size, validation, SSE and static files** (including path traversal) are the libraries'
   own, tested here.
 
-Defaults that bound abuse: 500 words per request, 100 characters per word, a 16 KB body and
-WebSocket message, 4000 characters of replay text, a 2 second cap on the replay delay, a 5 minute
+Defaults that bound abuse: 500 words per request, 100 characters per word, a 16 KB body (5 MB and 2,000 requests for an uploaded file) and
+16 KB WebSocket message, 4000 characters of replay text, a 2 second cap on the replay delay, a 5 minute
 idle limit on a WebSocket, a 30 second idle limit on a keep-alive connection.
 
 Still not covered, so be aware:
@@ -295,17 +324,19 @@ a "waiting for..." state from `settled`, `correction_pending`, `pending_slots`; 
 word k" from `committed.seq`.
 
 ## 12. Measured behaviour
-On loopback, Python 3.14, one uvicorn process:
+On loopback, Python 3.14, one uvicorn process, measured on a fresh clone for this document:
 
 | | median | p95 |
 |---|---|---|
-| a live word over the WebSocket, agent included | 0.60 ms | 1.3 ms |
-| a stateless REST step (it replays the words it is given: 1 to 11 words in this measurement) | 2.3 ms | 5.0 ms |
+| a live word over the WebSocket, agent included | 0.72 ms | 1.6 ms |
+| a stateless REST step (it replays the words it is given: 1 to 8 words in this measurement) | 2.2 ms | 5.1 ms |
+| a keep-alive health check | 0.68 ms | |
 
-16 concurrent clients sustained about 900 WebSocket words per second, or 270 REST calls per second,
-with no errors. The agent itself takes 0.09 ms per word; a REST step costs about 0.2 ms for each word
-it replays. One process is limited by Python's interpreter lock; because nothing is stored, more
-processes behind one address scale it.
+16 concurrent clients sustained about 1,260 WebSocket words per second, or 590 REST calls per second
+(steps of 4 words), with no errors. The agent itself takes about 0.18 ms per word (every word also
+builds its plain-words notes); a REST step costs about 0.2 ms for each word it replays. One process is limited by
+Python's interpreter lock; because nothing is stored, more processes behind one address scale it.
+A catalogue search over all 1,074 products takes about 3 ms per keystroke.
 
 A note on the launcher: it binds its own socket so it can print the port, and that socket must be
 created with `IPPROTO_TCP`. Without it asyncio does not turn off Nagle's algorithm, and every

@@ -5,6 +5,8 @@
 #   ./backend/setup.sh --port 9000      any other option goes to `python -m server`
 #   ./backend/setup.sh --setup-only     set up without starting the server
 #   ./backend/setup.sh --api-only       start the API without serving the page (see frontend/run.sh)
+#   ./backend/setup.sh --voice          also install the speech package and download the 37 MB speech model, so the
+#                                       page's microphone works in any browser (needs a network, once)
 #
 # Creates backend/.venv and installs requirements-server.txt into it; nothing is installed
 # system-wide. Safe to run again. Set PYTHON=/path/to/python to choose the interpreter.
@@ -17,11 +19,13 @@ new_enough() { "$1" -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/
 
 setup_only=false
 serve_page=true
+voice=false
 server_args=()
 for arg in "$@"; do
     case "$arg" in
         --setup-only) setup_only=true ;;
         --api-only) serve_page=false ;;
+        --voice) voice=true ;;
         -h|--help) sed -n '2,/^set /{/^#/s/^# \{0,1\}//p;}' setup.sh; exit 0 ;;
         *) server_args+=("$arg") ;;
     esac
@@ -59,7 +63,19 @@ if ! cmp -s requirements-server.txt "$stamp"; then
     cp requirements-server.txt "$stamp"
 fi
 
-echo "Setup complete"
+if "$voice"; then
+    stamp=.venv/requirements-voice.installed
+    if ! cmp -s requirements-voice.txt "$stamp"; then
+        echo "Installing the speech package"
+        "$py" -m pip install --quiet --disable-pip-version-check -r requirements-voice.txt \
+            || die "the speech package did not install (see the output above)"
+        cp requirements-voice.txt "$stamp"
+    fi
+    [ -d models/vosk-model-small-en-in-0.4 ] || "$py" scripts/listen.py --download \
+        || die "the speech model did not download (see the output above)"
+fi
+
+[ -n "${SETUP_QUIET:-}" ] || echo "Setup complete"
 if "$setup_only"; then exit 0; fi
 
 # The ${array[@]+...} form keeps an empty array legal under `set -u` on macOS's bash 3.2.

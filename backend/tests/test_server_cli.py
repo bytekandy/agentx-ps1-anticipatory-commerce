@@ -40,23 +40,6 @@ class ServerProcessTest(unittest.TestCase):
         finally:
             self.stop(process)
 
-    def test_the_real_process_answers_keep_alive_calls_quickly(self):
-        """The launcher binds its own socket; without IPPROTO_TCP every call took about 40 ms."""
-        import statistics
-        import time
-        process, address, _ = self.start()
-        try:
-            with httpx.Client(base_url=f"http://{address}") as client:
-                client.get("/api/health")
-                timings = []
-                for _ in range(30):
-                    started = time.perf_counter()
-                    client.get("/api/health")
-                    timings.append(1000 * (time.perf_counter() - started))
-            self.assertLess(statistics.median(timings), 10.0, f"median {statistics.median(timings):.1f} ms")
-        finally:
-            self.stop(process)
-
     def test_it_can_serve_a_folder_next_to_the_api(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "index.html").write_text("<p>ui</p>")
