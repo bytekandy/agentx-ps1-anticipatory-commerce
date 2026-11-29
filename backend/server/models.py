@@ -20,6 +20,14 @@ class Product(BaseModel):
     description: str = ""
 
 
+class WordNote(BaseModel):
+    """What the agent made of one word (see `anticipatory/explain.py`)."""
+    word: str
+    verdict: Literal["understood", "corrected", "translated", "guessed", "cue", "correction cue",
+                     "not in the shop", "ignored"]
+    detail: str = Field(description="A short sentence, e.g. 'colour = navy'")
+
+
 class Trace(BaseModel):
     """The agent's own record for one word."""
     index: int = Field(description="1-based position of the word")
@@ -36,6 +44,8 @@ class Trace(BaseModel):
     risk: Optional[float] = Field(None, description="Estimated chance a commit is wrong")
     reason: str
     unresolved: List[str] = Field(description='Constraints nothing in the shop answers, e.g. ["brand: nike"]')
+    notes: List[WordNote] = Field(description="What the agent made of the word just heard (empty past the live window)")
+    holding_back: Optional[str] = Field(None, description="Why the agent is not ready to commit yet, if it is waiting")
 
 
 class Commit(BaseModel):

@@ -13,6 +13,7 @@ from httpx_sse import connect_sse  # noqa: E402
 from websockets.exceptions import ConnectionClosed, InvalidStatus  # noqa: E402
 from websockets.sync.client import connect  # noqa: E402
 
+from anticipatory import speech
 from server.app import Settings, create_app  # noqa: E402
 from server.service import Limits, StreamService  # noqa: E402
 
@@ -214,6 +215,51 @@ class IdleWebSocketTest(ServerTestCase):
             with self.assertRaises(ConnectionClosed) as ctx:
                 ws.recv()
             self.assertEqual(ctx.exception.rcvd.code, 1001)
+
+
+class VoiceTest(ServerTestCase):
+    """`/api/voice`: audio in, stable words out, with a scripted recogniser standing in for Vosk."""
+
+    def run_voice(self, text, stop_after_audio=True):
+        from tests.test_listen import FakeRecognizer, request_steps
+        steps = request_steps(text)
+        original = speech.load_recognizer
+        speech.load_recognizer = lambda *a, **k: FakeRecognizer(steps)
+        try:
+            events = []
+            with connect(f"{self.live.ws_url}/api/voice") as ws:
+                events.append(json.loads(ws.recv()))
+                for _ in steps:
+                    ws.send(b"\x00" * 8000)
+                ws.send(json.dumps({"stop": True}))
+                while True:
+                    try:
+                        events.append(json.loads(ws.recv()))
+                    except ConnectionClosed:
+                        break
+        finally:
+            speech.load_recognizer = original
+        return events
+
+    def test_the_words_come_back_in_order_and_the_request_ends(self):
+        events = self.run_voice("beige looms see sneakers size ten")
+        self.assertEqual(events[0]["type"], "ready")
+        words = [e["word"] for e in events if e["type"] == "word"]
+        self.assertEqual(words, ["beige", "Loomsy", "sneakers", "size", "ten"])
+        self.assertTrue(any(e.get("note") for e in events if e["type"] == "word"))      # the brand put back by sound
+        self.assertEqual([e["type"] for e in events][-1], "over")
+
+    def test_without_the_speech_model_the_first_message_is_an_error(self):
+        def unavailable(*a, **k):
+            raise speech.VoiceUnavailable("no speech model in x")
+        original = speech.load_recognizer
+        speech.load_recognizer = unavailable
+        try:
+            with connect(f"{self.live.ws_url}/api/voice") as ws:
+                error = json.loads(ws.recv())
+        finally:
+            speech.load_recognizer = original
+        self.assertEqual((error["type"], error["error"]["code"]), ("error", "voice_unavailable"))
 
 
 class ReplayStreamTest(ServerTestCase):

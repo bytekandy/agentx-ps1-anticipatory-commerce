@@ -26,7 +26,8 @@ class PageConsistencyTest(unittest.TestCase):
         paths = set(create_app(StreamService()).openapi()["paths"])
         called = set(re.findall(r'"(/api/[\w/]+)"', JS))
         self.assertIn("/api/ws", called)
-        missing = {p for p in called if p != "/api/ws"
+        self.assertIn("/api/voice", called)
+        missing = {p for p in called if p not in ("/api/ws", "/api/voice")
                    and not any(q == p or q.startswith(p.rstrip("/") + "/") for q in paths)}
         self.assertEqual(missing, set())
 
@@ -45,10 +46,11 @@ class StretchGoalControlsTest(unittest.TestCase):
         cls.html = (FRONTEND / "index.html").read_text(encoding="utf-8")
         cls.js = (FRONTEND / "app.js").read_text(encoding="utf-8")
 
-    def test_the_microphone_is_hidden_until_the_browser_can_listen(self):
-        self.assertRegex(self.html, r'<button id="mic"[^>]*\bhidden\b')
-        self.assertIn("webkitSpeechRecognition", self.js)
-        self.assertIn("$(\"mic\").hidden = false", self.js)
+    def test_the_microphone_is_always_there_and_uses_the_server_first(self):
+        self.assertRegex(self.html, r'<button id="mic"(?![^>]*hidden)')
+        self.assertIn('wsUrl("/api/voice")', self.js)
+        self.assertIn("webkitSpeechRecognition", self.js)          # the fallback when the server has no speech model
+
 
 
 class StableWordsTest(unittest.TestCase):

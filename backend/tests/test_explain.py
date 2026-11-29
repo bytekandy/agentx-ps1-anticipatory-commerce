@@ -54,5 +54,20 @@ class ExplainTests(unittest.TestCase):
         self.assertIn("leaves it out", text)
 
 
+class TraceNotesTest(unittest.TestCase):
+    def test_each_word_event_carries_its_notes_and_the_reason_for_waiting(self):
+        from anticipatory.agent import AnticipatoryAgent
+        from anticipatory.policy import InMemoryCatalog
+        from anticipatory.lexicon import load_rows
+        agent = AnticipatoryAgent(InMemoryCatalog(load_rows()))
+        agent.start("t")
+        agent.observe("beige")
+        agent.observe("Zorgo")
+        record = agent.trace[-1].to_dict()
+        self.assertEqual([n["verdict"] for n in record["notes"]], ["not in the shop"])
+        self.assertIn("not in the shop", record["holding_back"])
+        self.assertEqual(agent.trace[0].to_dict()["notes"][0]["verdict"], "understood")
+
+
 if __name__ == "__main__":
     unittest.main()

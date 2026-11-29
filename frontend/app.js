@@ -29,10 +29,11 @@ const say = (msg = "") => { $("status").textContent = msg; };
 function reset() {
   if (api.ws) { api.ws.onclose = null; api.ws.close(); api.ws = null; }
   if (api.es) { api.es.close(); api.es = null; }
-  state = {words: 0, committedAt: null}; sent = "";
+  state = {words: 0, committedAt: null, notes: []}; sent = "";
   $("text").value = ""; $("text").disabled = false; $("example").value = ""; sampleText = "";
   $("chips").innerHTML = ""; $("conf").style.width = "0"; $("confnum").textContent = "0.00";
   $("flags").innerHTML = ""; $("reason").textContent = ""; $("risk").textContent = "";
+  $("notes").innerHTML = ""; $("recap").textContent = "";
   $("slots").innerHTML = SLOTS.map(([k, label]) => `<div class="slot none" id="slot-${k}"><span>${label}</span><b>not mentioned</b></div>`).join("");
   setCard("commit", null, "");
   setCard("final", null, "");
@@ -69,7 +70,14 @@ function showWord(e) {
   for (const u of t.unresolved) flags.push(["not understood: " + u, "bad"]);
   if (t.searched) flags.push([`searched: ${t.n_candidates} match${t.n_candidates === 1 ? "" : "es"}`, "ok"]);
   $("flags").innerHTML = flags.map(([text, c]) => `<span class="flag ${c}">${esc(text)}</span>`).join("");
-  $("reason").textContent = t.reason;
+  $("reason").textContent = t.holding_back ? `${t.reason} (holding back: ${t.holding_back})` : t.reason;
+  for (const n of t.notes || []) {                                  // what the agent made of each word
+    state.notes.push(n);
+    const row = document.createElement("div"); row.className = "note " + n.verdict.replace(/ /g, "-");
+    row.innerHTML = `<b>${esc(n.word)}</b><span>${esc(n.verdict)}</span><i>${esc(n.detail)}</i>`;
+    $("notes").appendChild(row);
+  }
+  $("notes").scrollTop = $("notes").scrollHeight;
   $("risk").textContent = t.risk == null ? "" : `chance a commit is wrong: ${(t.risk * 100).toFixed(1)}% (commits when below ${(info.break_even_risk * 100).toFixed(1)}%)`;
   if (e.commit) {
     state.committedAt = e.seq;
@@ -77,7 +85,15 @@ function showWord(e) {
   }
 }
 
+function recap() {
+  const counts = {};
+  for (const n of state.notes) counts[n.verdict] = (counts[n.verdict] || 0) + 1;
+  const order = ["understood", "corrected", "translated", "guessed", "cue", "correction cue", "not in the shop", "ignored"];
+  $("recap").textContent = "Heard " + state.words + " words: " + order.filter(k => counts[k]).map(k => `${counts[k]} ${k}`).join(", ");
+}
+
 function showFinal(f) {
+  recap();
   const same = f.commit && f.commit.product_id === f.final_product_id;
   setCard("final", f.product, "Nothing matched.",
     `<div class="meta">${f.commit ? (same ? "same as the early commit" : "different from the early commit") : "no early commit"} · ${f.searches} search${f.searches === 1 ? "" : "es"}</div>`, "good");
@@ -149,7 +165,7 @@ function updateAction() {
   const b = $("act"), done = $("text").disabled, sample = $("example").value, typed = $("text").value.trim();
   if (sample && $("text").value !== sampleText) $("example").value = ""; sampleText = "";
   const rep = $("example").value;
-  b.title = rep ? "Replay" : "Send"; b.disabled = done || (!rep && !typed);
+  b.title = rep ? "Replay" : "Send"; b.hidden = done || (!rep && !typed);
   const t = $("text"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 160) + "px";
 }
 let sampleText = "";
@@ -186,27 +202,88 @@ const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null, voiceSent = 0;
 function feedVoice(transcript, isFinal) {
   const words = stableWords(transcript, isFinal);
-  while (voiceSent < words.length) {
-    $("text").value += words[voiceSent++] + " ";
-    $("text").dispatchEvent(new Event("input"));              // the same path as typing a space
-  }
+  while (voiceSent < words.length) feedWord(words[voiceSent++]);
 }
-if (Speech) {
-  $("mic").hidden = false;
-  $("mic").addEventListener("click", () => {
-    if (rec) { rec.stop(); return; }
-    if ($("text").disabled) reset();
-    rec = new Speech(); rec.lang = "en-IN"; rec.continuous = true; rec.interimResults = true; voiceSent = 0;
-    rec.onresult = ev => {
-      let heard = "", final = true;
-      for (let i = 0; i < ev.results.length; i++) { heard += ev.results[i][0].transcript + " "; final = final && ev.results[i].isFinal; }
-      feedVoice(heard, final);
-    };
-    rec.onerror = ev => say("Speech recognition stopped: " + ev.error);
-    rec.onend = () => { $("mic").classList.remove("on"); rec = null; say("Stopped listening. Press the arrow to get the answer."); };
-    rec.start(); $("mic").classList.add("on"); say("Listening... say the request, then press the mic again.");
-  });
+function feedWord(word) {
+  $("text").value += word + " ";
+  $("text").dispatchEvent(new Event("input"));                // the same path as typing a space
 }
+/* The server's own recogniser (works in any browser that has a microphone): the page streams 16 kHz audio
+   to /api/voice and gets stable words back. If the server has no speech model, the browser's own speech
+   recognition is used when it has one. */
+const WORKLET = `class Tap extends AudioWorkletProcessor{process(i){const c=i[0][0];if(c)this.port.postMessage(c.slice());return true}}registerProcessor("tap",Tap);`;
+const BLOCK = 4000;                                              // 0.25 s of 16 kHz audio: the server counts silence in these
+let voice = null;
+const micState = s => { $("mic").classList.toggle("on", s === "on"); $("mic").classList.toggle("wait", s === "wait"); };
+function resampler(inRate, outRate) {
+  const ratio = inRate / outRate; let pos = 0, rest = new Float32Array(0);
+  return chunk => {
+    const all = new Float32Array(rest.length + chunk.length); all.set(rest); all.set(chunk, rest.length);
+    const out = []; let i = pos;
+    while (i + ratio <= all.length) {
+      let sum = 0, n = 0; for (let k = Math.floor(i); k < Math.floor(i + ratio); k++) { sum += all[k]; n++; }
+      const v = Math.max(-1, Math.min(1, sum / (n || 1))); out.push(v < 0 ? v * 0x8000 : v * 0x7FFF); i += ratio;
+    }
+    rest = all.slice(Math.floor(i)); pos = i - Math.floor(i);
+    return out;
+  };
+}
+function stopVoice(andAnswer) {
+  const v = voice; if (!v) return; voice = null;
+  try { v.stream.getTracks().forEach(t => t.stop()); v.ctx.close(); } catch (_) {}
+  try { if (v.ws.readyState === 1) v.ws.send(JSON.stringify({stop: true})); } catch (_) {}
+  micState("idle");
+  if (andAnswer && ($("text").value.trim() || state.words)) finish();
+}
+async function startVoice() {
+  if ($("text").disabled) reset();
+  micState("wait"); say("Starting the microphone...");
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, echoCancellation: true, noiseSuppression: true}}); }
+  catch (_) { micState("idle"); say("The microphone is blocked or missing. Allow it in the address bar (it works on localhost or https)."); return; }
+  const ws = new WebSocket(wsUrl("/api/voice"));
+  voice = {ws, stream, ctx: null};
+  ws.onerror = () => { if (voice && voice.ws === ws) { stopVoice(false); say("Cannot reach the voice service. Is the server running?"); } };
+  ws.onclose = () => { if (voice && voice.ws === ws) stopVoice(false); };
+  ws.onmessage = async msg => {
+    const m = JSON.parse(msg.data);
+    if (m.type === "ready") {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)(); voice.ctx = ctx;
+      await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], {type: "text/javascript"})));
+      const node = new AudioWorkletNode(ctx, "tap"), down = resampler(ctx.sampleRate, m.sample_rate); let pending = [];
+      node.port.onmessage = ev => {
+        pending = pending.concat(down(ev.data));
+        while (pending.length >= BLOCK && ws.readyState === 1) ws.send(Int16Array.from(pending.splice(0, BLOCK)).buffer);
+      };
+      ctx.createMediaStreamSource(stream).connect(node);
+      micState("on"); say("Listening... say the request. Two seconds of silence ends it.");
+    } else if (m.type === "partial") { if (m.text) say("hearing: " + m.text);
+    } else if (m.type === "word") { feedWord(m.word); if (m.note) say(m.note);
+    } else if (m.type === "over") { stopVoice(true);
+    } else if (m.type === "error") {
+      stopVoice(false);
+      if (m.error.code === "voice_unavailable" && Speech) startBrowserSpeech(); else say(m.error.message);
+    }
+  };
+}
+function startBrowserSpeech() {
+  if (rec) { rec.stop(); return; }
+  if ($("text").disabled) reset();
+  rec = new Speech(); rec.lang = "en-IN"; rec.continuous = true; rec.interimResults = true; voiceSent = 0;
+  rec.onresult = ev => {
+    let heard = "", final = true;
+    for (let i = 0; i < ev.results.length; i++) { heard += ev.results[i][0].transcript + " "; final = final && ev.results[i].isFinal; }
+    feedVoice(heard, final);
+  };
+  rec.onerror = ev => say("Speech recognition stopped: " + ev.error);
+  rec.onend = () => { micState("idle"); rec = null; say("Stopped listening. Press the arrow to get the answer."); };
+  rec.start(); micState("on"); say("Listening (the browser's recogniser)... say the request, then press the mic again.");
+}
+$("mic").addEventListener("click", () => {
+  if (voice) stopVoice(true);
+  else if (rec) rec.stop();
+  else startVoice();
+});
 window.agentxVoice = {stableWords};
 
 /* replay: the server paces a whole request as server-sent events */

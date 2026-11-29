@@ -140,7 +140,7 @@ class VocabularyTest(unittest.TestCase):
         for expected in ("beige", "sneakers", "navy", "under", "thousand", "ten", "size", "[unk]"):
             self.assertIn(expected, words)
         self.assertNotIn("pizza", words)
-        self.assertEqual(words, sorted(words[:-1]) + ["[unk]"])
+        self.assertEqual(list(words), sorted(words[:-1]) + ["[unk]"])
 
 
 class RealRecognizerTest(unittest.TestCase):

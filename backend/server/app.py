@@ -11,7 +11,9 @@ What is here is the project's own: the endpoints, the API key check, the error s
 WebSocket protocol. See `docs/stream-contract.md`.
 """
 import asyncio
+import queue
 import secrets
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import AsyncIterable, Optional, Tuple
@@ -25,6 +27,8 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from anticipatory import speech
+
 from . import models
 from .events import ServiceError, VERSION, error_body
 from .service import StreamService
@@ -32,6 +36,7 @@ from .service import StreamService
 LOCAL_ORIGINS = r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$"
 MAX_REPLAY_DELAY_MS = 2000
 WS_IDLE_SECONDS = 300.0
+VOICE_MAX_SECONDS = 120.0           # one spoken session; the audio is 16 kHz, 16-bit, mono
 ERRORS = {code: {"model": models.ErrorBody} for code in (400, 401, 404, 409, 413)}
 
 
@@ -42,6 +47,7 @@ class Settings:
     cors_origin_regex: Optional[str] = LOCAL_ORIGINS   # default: a page served from this machine
     static_dir: Optional[Path] = None
     ws_idle_seconds: float = WS_IDLE_SECONDS
+    voice_max_seconds: float = VOICE_MAX_SECONDS
 
 
 def _key_matches(supplied: Optional[str], expected: str) -> bool:
@@ -233,6 +239,80 @@ def create_app(service: Optional[StreamService] = None, settings: Settings = Set
                         return
         except WebSocketDisconnect:
             return
+
+    # -- speech: the browser streams audio, the server answers with the words it heard ---------------
+
+    @app.websocket("/api/voice")
+    async def voice(ws: WebSocket):
+        """Send 16 kHz, 16-bit, mono PCM audio as binary messages and `{"stop": true}` when done. The server
+        pushes `ready`, then `partial` (the transcript so far), `word` (a word that can no longer change, with
+        a `note` when a brand name was put back by sound) and `over` (two seconds of silence ended the request).
+        The words are for the page to send to `/api/ws`; this endpoint decides nothing about products."""
+        if settings.api_key and not _key_matches(_supplied_key(ws.headers, ws.query_params),
+                                                 settings.api_key):
+            await ws.close(code=1008)
+            return
+        await ws.accept()
+        try:
+            recognizer = await run_in_threadpool(speech.load_recognizer)
+        except speech.VoiceUnavailable as err:
+            await ws.send_json({"type": "error", "version": VERSION,
+                                "error": {"code": "voice_unavailable", "message": str(err)}})
+            await ws.close(code=1008)
+            return
+        loop, audio, events = asyncio.get_running_loop(), queue.Queue(), asyncio.Queue()
+        brand_ear = ws.query_params.get("brand_ear", "1") != "0"
+
+        last_partial = [""]
+
+        def partial(text: str) -> None:
+            if text != last_partial[0]:                       # only when it changes
+                last_partial[0] = text
+                loop.call_soon_threadsafe(events.put_nowait, {"type": "partial", "text": text})
+
+        def work() -> None:
+            try:
+                for word, note, over in speech.spoken_words(iter(audio.get, None), recognizer, brand_ear, on_partial=partial):
+                    loop.call_soon_threadsafe(events.put_nowait, {"type": "over"} if over else {"type": "word", "word": word, "note": note})
+            finally:
+                loop.call_soon_threadsafe(events.put_nowait, None)
+
+        threading.Thread(target=work, daemon=True).start()
+
+        async def push() -> None:
+            while (event := await events.get()) is not None:
+                await ws.send_json(dict(event, version=VERSION))
+
+        sender = asyncio.create_task(push())
+        try:
+            await ws.send_json({"type": "ready", "version": VERSION, "sample_rate": speech.SAMPLE_RATE})
+            received = 0.0
+            while True:
+                try:
+                    message = await asyncio.wait_for(ws.receive(), settings.ws_idle_seconds)
+                except asyncio.TimeoutError:
+                    break
+                if message.get("type") == "websocket.disconnect":
+                    break
+                if message.get("bytes") is not None:
+                    received += len(message["bytes"]) / (2 * speech.SAMPLE_RATE)
+                    if received > settings.voice_max_seconds:
+                        await ws.send_json({"type": "error", "version": VERSION, "error": {
+                            "code": "voice_too_long", "message": f"one spoken session is at most {settings.voice_max_seconds:.0f} seconds"}})
+                        break
+                    audio.put(message["bytes"])
+                elif message.get("text") and '"stop"' in message["text"]:
+                    break
+        finally:
+            audio.put(None)                                     # lets the recogniser finish its last words
+            try:
+                await asyncio.wait_for(sender, 10)
+            except (asyncio.TimeoutError, Exception):
+                sender.cancel()
+            try:
+                await ws.close(code=1000)
+            except Exception:
+                pass
 
     # -- the UI, if a folder is given: after the API so it cannot shadow it -------------------
 

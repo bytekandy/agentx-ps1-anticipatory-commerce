@@ -18,7 +18,7 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 import evaluate  # noqa: E402  (the kit's scorer: its Tools object counts searches)
-from anticipatory.explain import explain_words, waiting_for  # noqa: E402
+from anticipatory.explain import explain_words  # noqa: E402
 from anticipatory.lexicon import load_rows  # noqa: E402
 
 AGENTS = {"hybrid": "agent", "heuristic": "agent_heuristic", "learned": "agent_learned"}
@@ -57,12 +57,10 @@ class Asker:
         self.words += 1
         self.heard.append(word)
         state = self.bot.state
-        fresh = explain_words(state.tokens, state.snapshot, state.lexicon, self.bot.config)[len(self.notes):]
-        for note in fresh:
+        for note in record.notes:
             self.out(f"{note.word:<14} {note.verdict:<15} {note.detail}")
-        self.notes = explain_words(state.tokens, state.snapshot, state.lexicon, self.bot.config)
         filters = ", ".join(f"{k}={v}" for k, v in record.filters.items() if v is not None) or "nothing yet"
-        waiting = waiting_for(state.snapshot)
+        waiting = record.holding_back
         line = f"{'':<14} so far: {filters}  (sure {record.confidence:.2f})"
         if waiting:
             line += f"  [holding back: {waiting}]"
@@ -76,6 +74,8 @@ class Asker:
     def recap(self) -> None:
         """What was heard, understood, corrected, guessed, missed and flagged, in a few lines."""
         groups = {}
+        state = self.bot.state
+        self.notes = explain_words(state.tokens, state.snapshot, state.lexicon, self.bot.config)   # as read at the end
         for note in self.notes:
             groups.setdefault(note.verdict, []).append(note.word)
         self.out(f"Heard {self.words} words: {' '.join(self.heard)}")

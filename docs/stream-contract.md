@@ -100,6 +100,7 @@ nothing.
 | `GET /api/examples/{id}` | One example with its gold answer | `200` detail |
 | `GET /api/results/{set}` | The committed results of the final agent on a set, summarised with the kit's scorer, with the kit baseline | `200` results |
 | `WS /api/ws?agent=hybrid&request_id=abc` | Live, pushed (section 7) | upgrade |
+| `WS /api/voice` | Speech to words (section 7b): audio in, words out | upgrade |
 
 `agent` is `hybrid` (default, the submitted agent), `heuristic` (rules only) or `learned` (model only).
 Request bodies are limited to 16 KB. Interactive documentation of the REST endpoints: `/docs`.
@@ -119,6 +120,23 @@ Connect to `/api/ws` (optionally `?agent=`, `?request_id=`, `?max_wasted_searche
 The server closes the connection when the run cannot continue (`too_many_words`), after 5 minutes
 without a message (code `1001`), or if a message is larger than 16 KB. A missing or wrong API key
 is refused during the handshake with `HTTP 403`.
+
+### 7b. The voice WebSocket (`/api/voice`)
+Speech input that works in any browser, because the recognition is done here, not in the browser. It needs
+the optional `vosk` package and the 37 MB speech model (`python scripts/listen.py --download`); without them
+the first message is an `error` with code `voice_unavailable` and the page falls back to the browser's own
+speech recognition if it has one. Connect (optionally `?api_key=`, `?brand_ear=0`), then send **binary**
+messages of 16 kHz, 16-bit, mono PCM audio, and the text message `{"stop": true}` when done. The server pushes:
+
+| Message | Meaning |
+|---|---|
+| `{"type": "ready", "sample_rate": 16000}` | The recogniser is loaded; start sending audio |
+| `{"type": "partial", "text": "beige looms"}` | The transcript so far (it may still change; show it, do not send it) |
+| `{"type": "word", "word": "Loomsy", "note": "heard \"looms see\", read as Loomsy"}` | A word that can no longer change, ready to send to `/api/ws`; `note` is set when a brand name was put back by sound (a guess) |
+| `{"type": "over"}` | Two seconds of silence: the request is over, send `{"finish": true}` to `/api/ws` |
+| `{"type": "error", ...}` | `voice_unavailable`, or `voice_too_long` (a session is at most 120 seconds of audio) |
+
+This endpoint decides nothing about products. The page sends each `word` to `/api/ws` exactly as it would a typed one.
 
 ## 8. Events
 ### start
@@ -140,7 +158,9 @@ where the agent committed.
            "filters": {"category": "sneakers", "colour": "beige", "size": null, "brand": "Loomsy", "max_price": null},
            "confidence": 0.95, "settled": true, "correction_pending": false, "pending_slots": [],
            "searched": false, "n_candidates": null, "action": "wait", "product_id": null,
-           "risk": null, "reason": "size not known", "unresolved": []},
+           "risk": null, "reason": "size not known", "unresolved": [],
+           "notes": [{"word": "sneakers", "verdict": "understood", "detail": "category = sneakers"}],
+           "holding_back": null},
  "commit": null, "committed": null, "searches": 0}
 ```
 The commit word of the same request:
@@ -150,7 +170,9 @@ The commit word of the same request:
            "filters": {"category": "sneakers", "colour": "beige", "size": "10", "brand": "Loomsy", "max_price": 3000},
            "confidence": 0.95, "settled": true, "correction_pending": false, "pending_slots": [],
            "searched": true, "n_candidates": 1, "action": "commit", "product_id": "P0081",
-           "risk": 0.0203, "reason": "one product matches and the risk is low", "unresolved": []},
+           "risk": 0.0203, "reason": "one product matches and the risk is low", "unresolved": [],
+           "notes": [{"word": "please", "verdict": "ignored", "detail": "names no filter"}],
+           "holding_back": null},
  "commit": {"seq": 8, "product_id": "P0081",
             "product": {"product_id": "P0081", "title": "Loomsy Street Sneakers, Beige", "brand": "Loomsy",
                         "category": "sneakers", "colour": "beige", "size": "10", "price": 2899,
@@ -167,6 +189,8 @@ The commit word of the same request:
 | `correction_pending` | A correction marker ("oops", "make that"...) was heard and its replacement has not come |
 | `pending_slots` | Slots whose number may still grow, e.g. `["max_price"]` after "under two thousand" |
 | `unresolved` | What the shopper asked for that nothing in the shop answers to, e.g. `["brand: nike", "size: 14"]`. The agent does not commit early while this is non-empty |
+| `notes` | What the agent made of the word just heard, one entry per word: `verdict` is `understood`, `corrected` (a misspelt word read as a shop word), `translated` (a Hindi word glossed), `guessed` (a reading with no cue behind it, never used for an early commit), `cue` ("size", "under"), `correction cue` ("oops", "make that"), `not in the shop` (asked for but not sold) or `ignored`; `detail` is a short sentence ("colour = navy"). Empty past the live window |
+| `holding_back` | Why the agent is not ready to commit yet ("a correction is on its way", "a cue was heard and its value has not come"...), or `null` |
 | `searched` / `n_candidates` | Whether a (counted) search was made after this word and how many products matched |
 | `action` | `wait` or `commit` |
 | `risk` | The estimated chance the commit is wrong, when the agent got as far as weighing it; compare with `info.break_even_risk` |
