@@ -42,10 +42,6 @@ def load(path: Path) -> List[dict]:
 
 # ----------------------------------------------------------------------------- the groups
 
-def _flat(table: Dict[str, Sequence[str]]) -> List[str]:
-    return [p for phrases in table.values() for p in phrases]
-
-
 def entries() -> Dict[str, List[str]]:
     """group name -> its phrases, read from the live data and tables."""
     def source(path):
@@ -87,12 +83,6 @@ def provenance_table() -> str:
 
 
 # ----------------------------------------------------------------------------- ablation
-
-def _empty_table(table):
-    saved = {k: list(v) for k, v in table.items()}
-    table.clear()
-    return saved
-
 
 def _switches() -> List[Tuple[str, callable]]:
     """(group, apply) where apply() switches the group off and returns an undo function."""

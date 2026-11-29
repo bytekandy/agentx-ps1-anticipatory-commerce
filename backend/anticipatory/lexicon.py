@@ -31,11 +31,10 @@ from pathlib import Path
 from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
 
 from .config import DEFAULT_CONFIG, SpellingConfig, VocabConfig
-from .romanisation import romanisation_key
 from .grammar import AFTERTHOUGHT_WORDS, CORRECTION_MARKER_WORDS, PRICE_CEILING_CUES, SIZE_CUES
 from .sizes import SIZE_WORDS, read_size
 from .spelling import SpellingCorrector
-from .tokens import Token, english_words
+from .tokens import Token
 
 DEFAULT_CATALOGUE_PATH = Path(__file__).resolve().parents[1] / "catalogue.csv"
 
@@ -46,8 +45,6 @@ DEFAULT_CATALOGUE_PATH = Path(__file__).resolve().parents[1] / "catalogue.csv"
 # sizes ("extra large", "2xl") are read by rule (`sizes.py`). What no source supplies and a test
 # showed the reader needs is NOT listed: a word no source knows is unknown (flagged, never an early
 # commit), and the reader says so instead of pretending it generalises.
-
-COMMON_ENGLISH_RANK = 20_000       # a word more common than this in English is an English word
 
 # ----------------------------------------------------------------------------- cue words
 # The closed classes of grammar words (price and size cues, correction and afterthought markers) are in

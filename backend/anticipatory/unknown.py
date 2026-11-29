@@ -35,7 +35,8 @@ from dataclasses import dataclass
 from typing import List, Optional, Set
 
 from .config import DEFAULT_CONFIG, Config
-from .grammar import BRAND_FOLLOWERS, BRAND_INTRODUCERS, SIZE_CUES, WORDS_BEFORE_A_NON_BRAND_NAME
+from .grammar import (BRAND_FOLLOWERS, BRAND_INTRODUCERS, FILTER_NAME_WORDS, SIZE_CUES,
+                      WORDS_BEFORE_A_NON_BRAND_NAME)
 from .lexicon import Lexicon
 from .numbers import read_number
 from .slots import Reading
@@ -43,7 +44,7 @@ from .tokens import EnglishWords, english_words
 
 _EXTRA_SIZE = re.compile(r"^(\d*x+[sl]|\d+x[sl])$")        # xxxl, xxs, 4xl, 3xs
 _HALF_SIZE = re.compile(r"^\d{1,2}\.\d$")                # 10.5, 7.5: the shop has no half sizes
-_COLOUR_WORDS = frozenset({"colour", "color", "colours", "colors", "rang"})
+_COLOUR_WORDS = frozenset(word for word, name in FILTER_NAME_WORDS.items() if name == "colour")
 
 
 @dataclass(frozen=True)

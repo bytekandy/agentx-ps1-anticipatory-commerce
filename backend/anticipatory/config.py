@@ -5,7 +5,7 @@ logic modules contain no magic numbers. Later stages append blocks (slots, state
 `Config`; they do not edit existing ones.
 """
 from dataclasses import dataclass, field
-from typing import Optional, Tuple
+from typing import Optional
 
 
 COMMON_NAME_RANK = 2000

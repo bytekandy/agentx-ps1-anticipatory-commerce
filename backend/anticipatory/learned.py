@@ -18,7 +18,7 @@ File format: {"version": 1, "words": {"clogs": {"slot": "category", "value": "sa
 """
 import json
 from pathlib import Path
-from typing import Dict, Iterable, Optional, Sequence, Tuple
+from typing import Dict, Optional, Sequence, Tuple
 
 from .config import DEFAULT_CONFIG
 from .lexicon import Lexicon

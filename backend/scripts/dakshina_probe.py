@@ -19,7 +19,6 @@ Standard library only. The data is untrusted input: it is only read as text and 
 import argparse
 import collections
 import itertools
-import os
 import re
 import sys
 import tempfile

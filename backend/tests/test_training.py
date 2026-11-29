@@ -104,7 +104,6 @@ class GeneratorTest(TrainingTestCase):
 
 class TypoGeneratorTest(TrainingTestCase):
     def test_default_generator_writes_no_typos(self):
-        from anticipatory.spelling import SpellingCorrector  # noqa: F401
         fixes = 0
         for req in self.requests[:400]:
             fixes += sum(bool(self.lex.corrector.correct(t.text)) for t in tokenize(req["words"]))

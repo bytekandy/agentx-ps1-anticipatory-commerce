@@ -26,13 +26,13 @@ from typing import Dict, FrozenSet, List, Optional, Sequence, Tuple
 
 from .config import DEFAULT_CONFIG, Config
 from .correction import correct_words
-from .grammar import (AFTERTHOUGHT_WORDS, CORRECTION_MARKER_WORDS, NEGATIONS_THAT_TURN_A_FLOOR_INTO_A_CEILING,
+from .grammar import (NEGATIONS_THAT_TURN_A_FLOOR_INTO_A_CEILING,
                       PRICE_CEILING_CUES, PRICE_CEILING_CUES_AFTER_NUMBER, PRICE_CUES_ONLY_AFTER_A_NUMBER,
                       PRICE_FLOOR_CUES, SIZE_CUES, UNITS_THAT_ARE_NOT_SIZES,
                       WORDS_BETWEEN_A_PRICE_CUE_AND_ITS_NUMBER)
 from .lexicon import Lexicon
 from .numbers import NumberReading, read_number
-from .tokens import Token, english_words, tokenize_text
+from .tokens import Token
 
 SLOTS = ("category", "colour", "brand", "size", "max_price", "min_price")
 
