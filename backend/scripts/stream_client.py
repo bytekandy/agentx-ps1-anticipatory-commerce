@@ -102,7 +102,7 @@ def main(argv=None) -> int:
     mode.add_argument("--live", metavar="TEXT", help="send these words one at a time over a WebSocket")
     mode.add_argument("--rest", metavar="TEXT", help="one stateless POST per word")
     mode.add_argument("--replay", metavar="TEXT", help="have the server stream this request")
-    mode.add_argument("--replay-example", metavar="ID", help="stream a dev or dev_extra request")
+    mode.add_argument("--replay-example", metavar="ID", help="stream a request from any test set")
     parser.add_argument("--agent", default="hybrid", choices=("hybrid", "heuristic", "learned"))
     parser.add_argument("--delay", type=int, default=300, help="ms between words in a replay")
     args = parser.parse_args(argv)

@@ -5,12 +5,11 @@
     python scripts/provenance.py --ablate --out outputs/provenance.md
 
 Provenance: for every group of hand-written words (synonym tables, cue and word sets) it counts
-the entries and how many of them occur in the text of each test set (dev, dev_extra, dev_blind,
-dev_brutal). An entry that occurs in no set is a guess about the hidden set; an entry that occurs
+the entries and how many of them occur in the text of each test set (the five test sets). An entry that occurs in no set is a guess about the hidden set; an entry that occurs
 only in dev_blind or dev_brutal was written after those sets were read, so it is fitted to them.
 
 Ablation: for each group, switch it off (the tables are module-level, so the script empties them
-before the agent is built), score dev, dev_extra, dev_blind and dev_brutal, and print the change
+before the agent is built), score each test set, and print the change
 in score, accuracy and wrong early commits against the full agent. A group whose removal changes
 nothing on any set is dead weight; a group that matters only on dev_blind or dev_brutal is fitted
 to them. This is an offline analysis: the agent itself never reads a test file.
@@ -27,12 +26,8 @@ sys.path.insert(0, str(BACKEND))
 import evaluate  # noqa: E402  (the kit's scorer)
 from anticipatory import correction, lexicon, slots, state  # noqa: E402
 
-SETS = (("dev", BACKEND / "dev.jsonl"),
-        ("dev_extra", BACKEND / "data" / "dev_extra.jsonl"),
-        ("dev_blind", BACKEND / "data" / "dev_blind.jsonl"),
-        ("dev_brutal", BACKEND / "data" / "dev_brutal.jsonl"),
-        ("hn", BACKEND / "data" / "dev_hn.jsonl"),
-        ("hb", BACKEND / "data" / "dev_hb.jsonl"))
+SETS = tuple(("dev" if n == "dev" else n, BACKEND / ("dev.jsonl" if n == "dev" else f"data/{n}.jsonl"))
+             for n in ("dev", "dev_extra", "dev_extra_brutal", "dev_hinglish", "dev_hinglish_brutal"))
 
 
 def load(path: Path) -> List[dict]:

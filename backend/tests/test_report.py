@@ -64,7 +64,7 @@ class EndToEndTest(unittest.TestCase):
         direct, _ = evaluate.run(evaluate.load_agent(str(BACKEND / "agent.py")), requests)
         self.assertEqual([r["final"] for r in logged], [r["final"] for r in direct])
         self.assertEqual(evaluate.summarise(logged)["score"], evaluate.summarise(direct)["score"])
-        for heading in ("## dev", "## dev_extra", "## Cost, speed and size", "### By tag"):
+        for heading in ("## dev", "## dev_extra", "## dev_hinglish_brutal", "## Cost, speed and size", "### By tag"):
             self.assertIn(heading, text)
         self.assertIn(f"{evaluate.summarise(direct)['score']:.1f}", text)
         self.assertIn("Python 3.14, standard library only", text)

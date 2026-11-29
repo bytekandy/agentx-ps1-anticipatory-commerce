@@ -175,8 +175,10 @@ class EquivalenceTest(ServiceTestCase):
     def test_dev_through_the_interface_equals_the_committed_results(self):
         self.check("dev", "results.jsonl")
 
-    def test_dev_extra_through_the_interface_equals_the_committed_results(self):
-        self.check("dev_extra", "results_dev_extra.jsonl")
+    def test_the_other_sets_through_the_interface_equal_the_committed_results(self):
+        for name in ("dev_extra", "dev_extra_brutal", "dev_hinglish", "dev_hinglish_brutal"):
+            with self.subTest(set=name):
+                self.check(name, f"results_{name}.jsonl")
 
     def test_stateless_answers_equal_the_committed_results_too(self):
         logged = {r["id"]: r for r in load(BACKEND / "outputs" / "results.jsonl")}
@@ -215,7 +217,7 @@ class ExamplesAndResultsTest(ServiceTestCase):
         self.assertEqual((page["total"], len(page["items"])), (300, 5))
         self.assertEqual(self.service.examples("dev", tag="correction", limit=500)["total"], 55)
         self.assertEqual(self.service.examples("dev", tag="plain", limit=500)["total"], 177)
-        self.assertEqual(self.service.examples("dev_extra")["total"], 87)
+        self.assertEqual(self.service.examples("dev_extra")["total"], 150)
         first = self.service.examples("dev", limit=3)["items"]
         second = self.service.examples("dev", limit=3, offset=3)["items"]
         self.assertEqual(len({e["id"] for e in first + second}), 6)
@@ -242,7 +244,8 @@ class ExamplesAndResultsTest(ServiceTestCase):
     def test_info(self):
         info = self.service.info()
         self.assertEqual((info["version"], info["products"]), (1, 1074))
-        self.assertEqual(info["datasets"], {"dev": 300, "dev_extra": 87})
+        self.assertEqual(info["datasets"], {"dev": 300, "dev_extra": 150, "dev_extra_brutal": 150,
+                                             "dev_hinglish": 150, "dev_hinglish_brutal": 150})
         self.assertAlmostEqual(info["break_even_risk"], 0.0387, places=3)
 
 

@@ -1,7 +1,6 @@
-"""Build data/dev_blind.jsonl from the hand-written requests in data/blind_requests.jsonl.
+"""Build a test set (data/dev_<name>.jsonl) from hand-written requests (data/sources/<name>_requests.jsonl).
 
-    cd backend && python scripts/build_blind.py
-    python scripts/build_blind.py --src data/brutal_requests.jsonl --out data/dev_brutal.jsonl
+    cd backend && python scripts/build_blind.py --src data/sources/extra_requests.jsonl --out data/dev_extra.jsonl
 
 Each request line holds id, text, filters, tags and a hand-labelled pinned_after: the 1-based word
 index after which the words so far settle the target for good. This script splits the text into
@@ -17,8 +16,6 @@ from collections import Counter
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parent.parent
-SRC = BACKEND / "data" / "blind_requests.jsonl"
-OUT = BACKEND / "data" / "dev_blind.jsonl"
 CATALOGUE = BACKEND / "catalogue.csv"
 FIELDS = ("category", "colour", "size", "brand")
 FILTER_KEYS = FIELDS + ("max_price",)
@@ -45,8 +42,8 @@ def matching(catalogue, filters):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--src", default=str(SRC), help="hand-written requests (default data/blind_requests.jsonl)")
-    ap.add_argument("--out", default=str(OUT), help="test set to write (default data/dev_blind.jsonl)")
+    ap.add_argument("--src", required=True, help="hand-written requests, e.g. data/sources/extra_requests.jsonl")
+    ap.add_argument("--out", required=True, help="test set to write, e.g. data/dev_extra.jsonl")
     args = ap.parse_args()
     src, out = Path(args.src).resolve(), Path(args.out).resolve()
     catalogue = load_catalogue()

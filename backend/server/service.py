@@ -36,9 +36,9 @@ from .events import (BACKEND, ProductDirectory, ServiceError, VERSION, final_eve
                      word_event)
 
 AGENT_NAMES = ("hybrid", "heuristic", "learned")
-DATASETS = {"dev": (BACKEND / "dev.jsonl", BACKEND / "outputs" / "results.jsonl"),
-            "dev_extra": (BACKEND / "data" / "dev_extra.jsonl",
-                          BACKEND / "outputs" / "results_dev_extra.jsonl")}
+DATASETS = {"dev": (BACKEND / "dev.jsonl", BACKEND / "outputs" / "results.jsonl")}
+DATASETS.update({name: (BACKEND / "data" / f"{name}.jsonl", BACKEND / "outputs" / f"results_{name}.jsonl")
+                 for name in ("dev_extra", "dev_extra_brutal", "dev_hinglish", "dev_hinglish_brutal")})
 
 
 @dataclass(frozen=True)
@@ -249,7 +249,7 @@ class StreamService:
                agent: str = "hybrid", max_wasted_searches: Optional[int] = None) -> Iterator[Dict[str, Any]]:
         """Yield the events of a whole request: start, one per word, final.
 
-        Give either free `text` or the `example` id of a dev or dev_extra request (which is
+        Give either free `text` or the `example` id of a request in any of the test sets (which is
         then also scored). Everything is validated before the first event, so a caller can
         reject a bad request before it starts streaming.
         """
