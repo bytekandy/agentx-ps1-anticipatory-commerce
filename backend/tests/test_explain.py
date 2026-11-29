@@ -92,5 +92,20 @@ class UnmatchedTest(unittest.TestCase):
         self.assertTrue(any(line.startswith("budget") for line in final["not_matched"]), final["not_matched"])
 
 
+class TraceRequestTest(unittest.TestCase):
+    def test_the_trace_shows_every_stage_and_the_commit(self):
+        import sys
+        from pathlib import Path
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+        import trace_request
+        lines = []
+        final = trace_request.trace("beige Loomsy sneakers size 10 under 3000 please do hurry", out=lines.append)
+        text = "\n".join(lines)
+        self.assertEqual(final, "P0081")
+        for stage in ("tokens:", "corrections:", "mentions:", "state:", "policy:", "notes:", ">>> COMMIT P0081", "FINAL: P0081"):
+            self.assertIn(stage, text)
+        self.assertEqual(text.count("already committed"), 2)             # "do" and "hurry"
+
+
 if __name__ == "__main__":
     unittest.main()

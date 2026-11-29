@@ -50,6 +50,7 @@ This also installs the speech package and downloads the 37 MB speech model into 
 | `./run.sh evaluate [options]` | `backend/evaluate.py`, the organisers' scorer | `./run.sh evaluate --data my_file.jsonl --limit 50` |
 | `./run.sh search WORDS` | `backend/search.py`, the kit's catalogue search | `./run.sh search black running shoes` |
 | `./run.sh ask "request" [options]` | `backend/scripts/ask.py`, one request in the terminal | `./run.sh ask "navy hoodie size M under 2000"` |
+| `./run.sh trace "request"` | `backend/scripts/trace_request.py`, every stage of the agent on every word | `./run.sh trace "beige Loomsy sneakers size 10 under 3000 please"` |
 | `./run.sh listen [options]` | `backend/scripts/listen.py`, speak a request | `./run.sh listen --once` |
 | `./run.sh report [options]` | `backend/scripts/report.py`, regenerate `backend/outputs/` | `./run.sh report --no-variants` |
 | `./run.sh test [module]` | the test suite | `./run.sh test tests.test_slots` |

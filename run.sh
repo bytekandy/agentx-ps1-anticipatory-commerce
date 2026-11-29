@@ -7,6 +7,7 @@
 #                                --data FILE, --limit N, --log FILE, --no-baseline
 #   ./run.sh search WORDS        the kit's catalogue search: ./run.sh search black running shoes
 #   ./run.sh ask "request" [options]    one request in the terminal, word by word, with what the agent made of each
+#   ./run.sh trace "request"     every stage of the agent on every word of one request (docs/worked-example.md)
 #   ./run.sh listen [options]    speak a request in the terminal (installs the speech package and model first)
 #   ./run.sh report [options]    regenerate backend/outputs/ (results and report.md) for all five sets
 #   ./run.sh test [options]      the test suite (python -m unittest options, e.g. tests.test_slots)
@@ -32,7 +33,7 @@ die() { echo "error: $*" >&2; exit 1; }
 # A tool instead of the app: set up, then run it with the options it was given, untouched.
 tool="${1:-}"
 case "$tool" in
-    evaluate|search|ask|listen|report|test)
+    evaluate|search|ask|trace|listen|report|test)
         shift
         setup_flags=(--setup-only); [ "$tool" = listen ] && setup_flags+=(--voice)
         ./backend/setup.sh "${setup_flags[@]}" >/dev/null
@@ -50,6 +51,7 @@ case "$tool" in
                 exec "$py" -W ignore "$root/backend/evaluate.py" "${args[@]}" ;;
             search) cd "$caller_dir"; exec "$py" -W ignore "$root/backend/search.py" "$@" ;;
             ask) cd "$caller_dir"; exec "$py" -W ignore "$root/backend/scripts/ask.py" "$@" ;;
+            trace) cd "$caller_dir"; exec "$py" -W ignore "$root/backend/scripts/trace_request.py" "$@" ;;
             listen) cd "$caller_dir"; exec "$py" -W ignore "$root/backend/scripts/listen.py" "$@" ;;
             report) cd "$caller_dir"; exec "$py" -W ignore "$root/backend/scripts/report.py" "$@" ;;
             test) cd "$root/backend"; [ $# -gt 0 ] || set -- discover -s tests -t .
