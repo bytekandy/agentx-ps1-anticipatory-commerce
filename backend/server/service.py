@@ -22,7 +22,6 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Sequence
 
 from anticipatory.agent import AnticipatoryAgent
-from anticipatory.config import with_search_limit
 from anticipatory.policy import ToolsCatalog
 from anticipatory.config import DEFAULT_CONFIG, Config
 from anticipatory.learned import LearnedStore, learn_from_request
@@ -68,13 +67,13 @@ class Run:
     """One request being read by one agent. Not shared between threads or callers."""
 
     def __init__(self, service: "StreamService", agent_name: str, request_id: Any = None,
-                 example: Optional[Dict[str, Any]] = None, max_wasted_searches: Optional[int] = None):
+                 example: Optional[Dict[str, Any]] = None):
         self.service = service
         self.agent_name = agent_name
         self.request_id = request_id
         self.example = example
         self.tools = RunTools()
-        self.agent = service._make_agent(agent_name, self.tools, max_wasted_searches)
+        self.agent = service._make_agent(agent_name, self.tools)
         self.agent.start(request_id)
         self.words: List[str] = []
         self.commit: Optional[Dict[str, Any]] = None       # {"seq", "product_id"}
@@ -180,22 +179,18 @@ class StreamService:
 
     # -- runs -------------------------------------------------------------------------------
 
-    def _make_agent(self, name: str, tools: RunTools,
-                    max_wasted_searches: Optional[int] = None) -> AnticipatoryAgent:
+    def _make_agent(self, name: str, tools: RunTools) -> AnticipatoryAgent:
         if name not in AGENT_NAMES:
             raise ServiceError(400, "unknown_agent", f"agent must be one of {list(AGENT_NAMES)}")
         risk = {"hybrid": lambda: HybridRisk(self._learned, self.config),
                 "heuristic": lambda: HeuristicRisk(self.config),
                 "learned": lambda: self._learned}[name]()
-        try:
-            config = with_search_limit(self.config, max_wasted_searches)
-        except ValueError as err:
-            raise ServiceError(400, "bad_search_limit", str(err))
-        return AnticipatoryAgent(ToolsCatalog(tools), config, risk_model=risk, lexicon=self.lexicon)
+        return AnticipatoryAgent(ToolsCatalog(tools), self.config, risk_model=risk,
+                                 lexicon=self.lexicon)
 
     def new_run(self, agent: str = "hybrid", request_id: Any = None,
-                example: Optional[Dict[str, Any]] = None, max_wasted_searches: Optional[int] = None) -> Run:
-        return Run(self, agent, request_id, example, max_wasted_searches)
+                example: Optional[Dict[str, Any]] = None) -> Run:
+        return Run(self, agent, request_id, example)
 
     def _check_word(self, word: Any) -> str:
         if not isinstance(word, str):
@@ -218,35 +213,35 @@ class StreamService:
         return [self._check_word(w) for w in words]
 
     def step(self, words: Sequence[str], agent: str = "hybrid",
-             request_id: Any = None, max_wasted_searches: Optional[int] = None) -> Dict[str, Any]:
+             request_id: Any = None) -> Dict[str, Any]:
         """The event for the last of `words`, as if they had been sent one at a time."""
         words = self._check_words(words)
-        run = self.new_run(agent, request_id, max_wasted_searches=max_wasted_searches)
+        run = self.new_run(agent, request_id)
         event = None
         for word in words:
             event = run.push(word)
         return event
 
     def answer(self, words: Sequence[str], agent: str = "hybrid",
-               request_id: Any = None, max_wasted_searches: Optional[int] = None) -> Dict[str, Any]:
+               request_id: Any = None) -> Dict[str, Any]:
         """The final event for a finished request made of `words`."""
-        run = self.new_run(agent, request_id, max_wasted_searches=max_wasted_searches)
+        run = self.new_run(agent, request_id)
         for word in self._check_words(words):
             run.push(word)
         return run.finish()
 
     def run(self, words: Sequence[str], agent: str = "hybrid",
-            request_id: Any = None, max_wasted_searches: Optional[int] = None) -> List[Dict[str, Any]]:
+            request_id: Any = None) -> List[Dict[str, Any]]:
         """Every event of a whole request: start, one per word, final."""
         words = self._check_words(words)
-        run = self.new_run(agent, request_id, max_wasted_searches=max_wasted_searches)
+        run = self.new_run(agent, request_id)
         return [run.start_event(" ".join(words), list(words))] + [run.push(w) for w in words] \
             + [run.finish()]
 
     # -- replay -----------------------------------------------------------------------------
 
     def replay(self, text: Optional[str] = None, example: Optional[str] = None,
-               agent: str = "hybrid", max_wasted_searches: Optional[int] = None) -> Iterator[Dict[str, Any]]:
+               agent: str = "hybrid") -> Iterator[Dict[str, Any]]:
         """Yield the events of a whole request: start, one per word, final.
 
         Give either free `text` or the `example` id of a dev or dev_extra request (which is
@@ -269,7 +264,7 @@ class StreamService:
             if len(words) > self.limits.max_words:
                 raise ServiceError(413, "too_many_words",
                                    f"a request is limited to {self.limits.max_words} words")
-        run = self.new_run(agent, request["id"] if request else None, request, max_wasted_searches)
+        run = self.new_run(agent, request["id"] if request else None, request)
         return self._replay_events(run, text, words)
 
     @staticmethod

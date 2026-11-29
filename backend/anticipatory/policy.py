@@ -155,7 +155,6 @@ class CommitPolicy:
 
     def reset(self) -> None:
         self.committed: Optional[str] = None            # product id committed to, if any
-        self.candidate_searches = 0                     # searches made while the request was arriving
         self.last_filters: Optional[Dict[str, Any]] = None       # filters of the latest search
         self.last_hits: List[Dict[str, Any]] = []                # and what it returned
 
@@ -173,11 +172,7 @@ class CommitPolicy:
             return Decision("wait", f"risk {risk:.2f} above break-even {self.budget:.2f}", risk=risk)
 
         searched = filters != self.last_filters
-        limit = self.config.policy.max_wasted_searches
-        if searched and limit is not None and self.candidate_searches >= limit:
-            return Decision("wait", f"search limit reached ({limit} wasted searches)", risk=risk)
         if searched:
-            self.candidate_searches += 1
             self.last_hits = catalog.find(filters, "", self.config.policy.candidate_k)
             self.last_filters = dict(filters)
         hits = allowed(self.last_hits, snapshot.excluded)

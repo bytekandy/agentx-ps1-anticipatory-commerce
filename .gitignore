@@ -24,6 +24,3 @@ build/
 .DS_Store
 Thumbs.db
 learned_lexicon.json
-
-# speech model downloaded by backend/scripts/listen.py --download
-backend/models/

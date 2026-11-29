@@ -110,11 +110,6 @@ class RunRequest(BaseModel):
     words: List[str] = Field(description="The request so far, one entry per word, exactly as typed")
     agent: Literal["hybrid", "heuristic", "learned"] = "hybrid"
     request_id: Any = None
-    max_wasted_searches: Optional[int] = Field(
-        None, ge=0, le=10,
-        description="Stretch goal: cap the searches made while the request arrives (0 = never search early, so "
-                    "no early commit; null = no limit). The whole request then uses at most this many plus one "
-                    "searches, plus any the final check needs to relax a failing search.")
 
 
 class FeedbackRequest(BaseModel):

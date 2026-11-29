@@ -9,12 +9,10 @@ calm. `agent_heuristic.py` (rules only) and `agent_learned.py` (model only) are 
 variants, kept for comparison.
 """
 from anticipatory.agent import AnticipatoryAgent
-from anticipatory.config import DEFAULT_CONFIG, with_search_limit
 from anticipatory.policy import ToolsCatalog
 from anticipatory.risk import HybridRisk, LearnedRisk
 
 
 class Agent(AnticipatoryAgent):
-    def __init__(self, tools, max_wasted_searches=None):
-        super().__init__(ToolsCatalog(tools), with_search_limit(DEFAULT_CONFIG, max_wasted_searches),
-                         risk_model=HybridRisk(LearnedRisk.from_file()))
+    def __init__(self, tools):
+        super().__init__(ToolsCatalog(tools), risk_model=HybridRisk(LearnedRisk.from_file()))

@@ -124,15 +124,6 @@ class PolicyConfig:
     forfeit_share: float = 0.2
     words_saved_assumed: int = 1
 
-    # The stretch goal "a tunable limit on wasted searches per request". Searches are scored like this:
-    # the first is free and every one after it costs 0.02 (at most 10 counted). This caps the
-    # candidate searches the agent makes WHILE the request is still arriving: with a limit of N it makes
-    # at most N such searches, so the whole request uses at most N + 1 searches, counting the one
-    # `finish()` makes to check the answer. 0 means "never search early": the agent then never commits
-    # early and the request costs one search. None (the default) means no limit. `finish()` may still
-    # relax a failing search to find an answer: an answer is never given up for the budget.
-    max_wasted_searches: Optional[int] = None
-
 
 @dataclass(frozen=True)
 class RiskConfig:
@@ -226,12 +217,3 @@ class Config:
 
 
 DEFAULT_CONFIG = Config()
-
-
-def with_search_limit(config: "Config", max_wasted_searches: Optional[int]) -> "Config":
-    """`config` with the wasted-search limit set (None for no limit, 0 to 10 otherwise)."""
-    import dataclasses
-    if max_wasted_searches is not None and not 0 <= max_wasted_searches <= 10:
-        raise ValueError("max_wasted_searches must be between 0 and 10 (the scorer counts at most 10)")
-    return dataclasses.replace(config, policy=dataclasses.replace(
-        config.policy, max_wasted_searches=max_wasted_searches))

@@ -125,17 +125,17 @@ def create_app(service: Optional[StreamService] = None, settings: Settings = Set
     @api.post("/step", response_model=models.WordEvent, tags=["live"],
               summary="The event for the last of the words so far")
     def step(body: models.RunRequest):
-        return service.step(body.words, body.agent, body.request_id, body.max_wasted_searches)
+        return service.step(body.words, body.agent, body.request_id)
 
     @api.post("/answer", response_model=models.FinalEvent, tags=["live"],
               summary="The final answer for a finished request")
     def answer(body: models.RunRequest):
-        return service.answer(body.words, body.agent, body.request_id, body.max_wasted_searches)
+        return service.answer(body.words, body.agent, body.request_id)
 
     @api.post("/run", response_model=models.RunResult, tags=["live"],
               summary="Every event of a whole request at once")
     def run(body: models.RunRequest):
-        return {"events": service.run(body.words, body.agent, body.request_id, body.max_wasted_searches)}
+        return {"events": service.run(body.words, body.agent, body.request_id)}
 
     @api.post("/feedback", response_model=models.FeedbackResult, tags=["live"],
               summary="Tell the agent this product was what the shopper wanted")
@@ -145,11 +145,9 @@ def create_app(service: Optional[StreamService] = None, settings: Settings = Set
     # -- replay as server-sent events ---------------------------------------------------------
 
     def replay_events(text: Optional[str] = Query(None), example: Optional[str] = Query(None),
-                      agent: str = Query("hybrid"),
-                      max_wasted_searches: Optional[int] = Query(None, ge=0, le=10)):
+                      agent: str = Query("hybrid")):
         """Validate and compute before streaming starts, so a bad request is a plain JSON error."""
-        return list(service.replay(text=text, example=example, agent=agent,
-                                   max_wasted_searches=max_wasted_searches))
+        return list(service.replay(text=text, example=example, agent=agent))
 
     @api.get("/replay", response_class=EventSourceResponse, tags=["replay"],
              summary="Stream a whole request, paced, as server-sent events")
@@ -196,13 +194,7 @@ def create_app(service: Optional[StreamService] = None, settings: Settings = Set
             return
         await ws.accept()
         try:
-            limit = ws.query_params.get("max_wasted_searches")
-            try:
-                limit = int(limit) if limit not in (None, "") else None
-            except ValueError:
-                raise ServiceError(400, "bad_search_limit", "max_wasted_searches must be a whole number from 0 to 10")
-            run = service.new_run(ws.query_params.get("agent", "hybrid"), ws.query_params.get("request_id"),
-                                  max_wasted_searches=limit)
+            run = service.new_run(ws.query_params.get("agent", "hybrid"), ws.query_params.get("request_id"))
         except ServiceError as err:
             await send_error(ws, err)
             await ws.close(code=1008)

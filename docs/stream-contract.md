@@ -91,11 +91,11 @@ nothing.
 |---|---|---|
 | `GET /api/health` | Is it up (no key needed) | `200 {"status": "ok"}` |
 | `GET /api/info` | Version, agents, limits, dataset sizes, break-even risk, `auth_required` | `200` |
-| `POST /api/step` | The event for the last of the words so far. Body: `{"words": ["beige", "Loomsy"], "agent": "hybrid", "request_id": null, "max_wasted_searches": null}` | `200` **word** event |
+| `POST /api/step` | The event for the last of the words so far. Body: `{"words": ["beige", "Loomsy"], "agent": "hybrid", "request_id": null}` | `200` **word** event |
 | `POST /api/answer` | The final answer for a finished request. Same body | `200` **final** event |
 | `POST /api/feedback` | The shopper accepted this product for this request; the agent remembers what words it could not place probably meant (`learned_lexicon.json`, read at the next start). Body: `{"words": ["black", "clogs"], "product_id": "P0001"}` | `200 {"learned": [...]}` |
 | `POST /api/run` | Every event of a whole request at once. Same body | `200 {"events": [...]}` |
-| `GET /api/replay?text=...` or `?example=dev-0006` | Stream a whole request as server-sent events. Also `agent=`, `max_wasted_searches=` (0 to 10, see below) and `delay_ms=` (default 400, capped at 2000) | `200` event stream |
+| `GET /api/replay?text=...` or `?example=dev-0006` | Stream a whole request as server-sent events. Also `agent=` and `delay_ms=` (default 400, capped at 2000) | `200` event stream |
 | `GET /api/examples?set=dev&tag=correction&limit=50&offset=0` | List dev or dev_extra requests (`set`: `dev`, `dev_extra`; `tag` optional, `plain` allowed) | `200` list |
 | `GET /api/examples/{id}` | One example with its gold answer | `200` detail |
 | `GET /api/results/{set}` | The committed results of the final agent on a set, summarised with the kit's scorer, with the kit baseline | `200` results |
@@ -105,7 +105,7 @@ nothing.
 Request bodies are limited to 16 KB. Interactive documentation of the REST endpoints: `/docs`.
 
 ## 7. The WebSocket protocol
-Connect to `/api/ws` (optionally `?agent=`, `?request_id=`, `?max_wasted_searches=`, `?api_key=`). Messages are JSON text.
+Connect to `/api/ws` (optionally `?agent=`, `?request_id=`, `?api_key=`). Messages are JSON text.
 
 | Direction | Message | Meaning |
 |---|---|---|
@@ -224,7 +224,6 @@ Every error is JSON `{"error": {"code": "...", "message": "..."}}` with the righ
 | 400 | `bad_word` | Not a string, empty, contains spaces, or longer than 100 characters |
 | 400 | `bad_json`, `bad_request` | The body or message is not what the endpoint takes (missing or mistyped fields, an empty word list, replay needs exactly one of `text`, `example`, a non-numeric number) |
 | 400 | `unknown_agent` | `agent` is not one of the listed names |
-| 400 | `bad_search_limit` | `max_wasted_searches` is not a whole number from 0 to 10 |
 | 400 | `text_too_long` | A replayed text over 4000 characters |
 | 401 | `unauthorized` | A key is required and was missing or wrong |
 | 404 | `unknown_example`, `unknown_set`, `no_results`, `not_found` | No such thing |
@@ -311,15 +310,3 @@ A note on the launcher: it binds its own socket so it can print the port, and th
 created with `IPPROTO_TCP`. Without it asyncio does not turn off Nagle's algorithm, and every
 keep-alive reply waits about 40 ms for a delayed ACK (measured: 43 ms against 0.4 ms). Tests guard
 this.
-
-## The search limit (stretch goal)
-
-`max_wasted_searches` (REST body field, WebSocket and replay query parameter; absent or `null` = no limit)
-caps the candidate searches the agent makes WHILE the request is arriving. The first search of a request is
-free and each further one costs 0.02 in the score, so this is the "wasted searches" dial: with a limit of
-`N` the agent makes at most `N` early searches, so a request uses at most `N + 1` searches plus any the
-final check needs to relax a search that found nothing (an answer is never given up for the budget).
-`0` means never search early: the agent then never commits early. The agent is already lean (1.11 searches
-per request on average), so a limit of 2 or more changes nothing on the test sets; 1 keeps most of the
-earliness, 0 removes it. Values outside 0 to 10 are refused with `400 bad_search_limit` (the scorer counts
-at most 10 wasted searches).

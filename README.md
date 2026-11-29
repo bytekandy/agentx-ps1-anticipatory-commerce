@@ -56,20 +56,6 @@ frontend/          the web page (chat layout, plain JavaScript, no build step), 
 docs/              abstract, architecture note, assumptions and data, stream contract
 ```
 
-## The two stretch goals
-
-**Speech to text.** `backend/scripts/listen.py` listens to the microphone (or `--wav` a recording), recognises speech with Vosk while you are still talking, and feeds each word to the agent as soon as it cannot change any more, so the agent reacts in the middle of the sentence and a pause ends the request:
-
-```
-pip install -r backend/requirements-voice.txt       # vosk and sounddevice; the agent itself needs neither
-python backend/scripts/listen.py --download          # once: a 37 MB Indian-English model into backend/models/
-python backend/scripts/listen.py                     # speak, then pause; add --max-wasted-searches 1 if you like
-```
-
-The web page has the same thing as a microphone button (shown only in browsers that have speech recognition, such as Chrome); its words go through the same path as typing.
-
-**A tunable limit on wasted searches.** The first search of a request is free and each further one costs 0.02. `max_wasted_searches` caps the searches the agent makes while the request is still arriving: 0 means never search early (so never commit early), `N` allows `N`, none means no limit. It is a slider in the model menu of the page, `--max-wasted-searches N` in `ask.py` and `listen.py`, a field on the REST calls and a query parameter on the WebSocket and replay (`docs/stream-contract.md`), and `Agent(tools, max_wasted_searches)` for the three agent files. The final check may still relax a failing search: an answer is never given up for the budget. Measured over all six test sets, the agent averages 1.11 searches per request, so a limit of 2 or more changes nothing; 1 keeps most of the earliness; 0 removes it (earliness 0%, 1.03 searches).
-
 ## Run it
 
 Quickest start (macOS, Linux, or Git Bash / WSL on Windows; Python 3.11 or newer and curl): one command sets up the backend on the first run (`backend/.venv`), starts the API and the page, connects them and opens your browser. Ctrl-C stops both. On macOS you can double-click `start.command` instead.
