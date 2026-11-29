@@ -128,3 +128,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;background:var(--fg);
 .note.not-in-the-shop span{background:var(--fg);color:var(--bg)}
 .recap{margin:0;color:var(--dim);font-size:13px}
 .voicehear{color:var(--dim)}
+
+.sethead{display:flex;gap:8px;align-items:center;padding:4px 4px 8px}
+#sampleset{flex:1;min-width:0;background:none;border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+.sethead .accept{margin:0;white-space:nowrap}
+.fromfile{font-family:var(--mono);font-size:11px;color:var(--dim);padding:2px 10px}

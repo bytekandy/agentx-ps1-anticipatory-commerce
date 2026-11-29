@@ -211,8 +211,8 @@ function feedWord(word) {
 /* Two recognisers. The browser's own (Chrome, Edge: usually the stronger model, but it sends the audio to the
    browser's vendor and does not know our brand names) is used when it exists. Otherwise, or when it fails
    (offline, blocked, unsupported language), the server's Vosk is used: the page streams 16 kHz audio to
-   /api/voice and gets stable words back, with brand names put back by sound and two seconds of silence ending
-   the request. `?voice=server` in the address forces the server's recogniser. */
+   /api/voice and gets stable words back, with brand names put back by sound and ten seconds of silence ending
+   the request (a second click pauses it; Enter or the arrow gets the answer). `?voice=server` in the address forces the server's recogniser. */
 const forceServer = new URLSearchParams(location.search).get("voice") === "server";
 const WORKLET = `class Tap extends AudioWorkletProcessor{process(i){const c=i[0][0];if(c)this.port.postMessage(c.slice());return true}}registerProcessor("tap",Tap);`;
 const BLOCK = 4000;                                              // 0.25 s of 16 kHz audio: the server counts silence in these
@@ -231,7 +231,7 @@ function resampler(inRate, outRate) {
     return out;
   };
 }
-function stopVoice(andAnswer) {
+function stopVoice(andAnswer = false) {
   const v = voice; if (!v) return; voice = null;
   try { v.stream.getTracks().forEach(t => t.stop()); v.ctx.close(); } catch (_) {}
   try { if (v.ws.readyState === 1) v.ws.send(JSON.stringify({stop: true})); } catch (_) {}
@@ -259,10 +259,11 @@ async function startVoice() {
         while (pending.length >= BLOCK && ws.readyState === 1) ws.send(Int16Array.from(pending.splice(0, BLOCK)).buffer);
       };
       ctx.createMediaStreamSource(stream).connect(node);
-      micState("on"); say("Listening... say the request. Two seconds of silence ends it.");
-    } else if (m.type === "partial") { if (m.text) say("hearing: " + m.text);
-    } else if (m.type === "word") { feedWord(m.word); if (m.note) say(m.note);
-    } else if (m.type === "over") { stopVoice(true);
+      micState("on"); say("Listening... say the request. Press the mic again to pause.");
+    } else if (m.type === "partial") { if (voice && m.text) say("hearing: " + m.text);
+    } else if (m.type === "word") { feedWord(m.word); if (m.note && voice) say(m.note);
+    } else if (m.type === "over") { stopVoice(false); say("Paused after ten seconds of silence. Type the rest, or press Enter for the answer.");
+    } else if (m.type === "idle") { stopVoice(false); say("Heard nothing for ten seconds, so the microphone stopped.");
     } else if (m.type === "error") {
       stopVoice(false);
       say(m.error.code === "voice_unavailable" && !Speech ? m.error.message + " This browser has no speech recognition of its own either." : m.error.message);
@@ -273,23 +274,28 @@ function startBrowserSpeech() {
   if (rec) { rec.stop(); return; }
   if ($("text").disabled) reset();
   rec = new Speech(); rec.lang = "en-IN"; rec.continuous = true; rec.interimResults = true; voiceSent = 0;
+  let failed = null, stopped = false, lastHeard = Date.now();
+  const watch = setInterval(() => { if (Date.now() - lastHeard > 10000) { clearInterval(watch); stopped = true; rec && rec.stop(); say("Heard nothing for ten seconds, so the microphone stopped."); } }, 500);
   rec.onresult = ev => {
+    lastHeard = Date.now();
     let heard = "", final = true;
     for (let i = 0; i < ev.results.length; i++) { heard += ev.results[i][0].transcript + " "; final = final && ev.results[i].isFinal; }
     feedVoice(heard, final);
   };
-  let failed = null;
-  rec.onerror = ev => { failed = ev.error; say("Speech recognition stopped: " + ev.error); };
+  rec.onerror = ev => { if (ev.error !== "no-speech") { failed = ev.error; say("Speech recognition stopped: " + ev.error); } };
   rec.onend = () => {
-    micState("idle"); rec = null;
-    if (failed && ["network", "service-not-allowed", "language-not-supported"].includes(failed)) { say("The browser's recogniser is not available (" + failed + "). Using the server's."); startVoice(); return; }
-    say("Stopped listening. Press the arrow to get the answer.");
+    clearInterval(watch); const r = rec; rec = null;
+    if (failed && ["network", "service-not-allowed", "language-not-supported"].includes(failed)) { micState("idle"); say("The browser's recogniser is not available (" + failed + "). Using the server's."); startVoice(); return; }
+    if (!failed && !stopped && Date.now() - lastHeard < 10000 && r && !r.userStopped) {          // the browser ended it early: carry on
+      voiceSent = 0; startBrowserSpeech(); return;
+    }
+    micState("idle");
   };
-  rec.start(); micState("on"); say("Listening (the browser's recogniser)... say the request, then press the mic again.");
+  rec.start(); micState("on"); say("Listening (the browser's recogniser)... say the request. Press the mic again to pause.");
 }
 $("mic").addEventListener("click", () => {
-  if (voice) stopVoice(true);
-  else if (rec) rec.stop();
+  if (voice) { stopVoice(false); say("Paused. Type the rest, or press Enter or the arrow for the answer, or press the mic to carry on."); }
+  else if (rec) { rec.userStopped = true; rec.stop(); say("Paused. Type the rest, or press Enter or the arrow for the answer, or press the mic to carry on."); }
   else if (Speech && !forceServer) startBrowserSpeech();
   else startVoice();
 });
@@ -311,18 +317,38 @@ function replay() {
 }
 $("delay").addEventListener("input", () => { $("delaynum").textContent = $("delay").value + " ms"; });
 
+let uploaded = [];                                              // requests from a file the user chose: [{id: "", text}]
 async function loadExamples() {
+  const set = $("sampleset").value, fromFile = set.startsWith("file:"), box = $("samples");
   try {
-    const q = k => fetch(url("/api/examples", {set: "dev", tag: k, limit: 6})).then(r => r.json());
-    const groups = await Promise.all([["plain", "plain"], ["correction", "with a correction"], ["late_constraint", "late constraint"], ["code_mixed", "Hindi-English"]]
-      .map(async ([k, label]) => [label, (await q(k)).items]));
-    $("samples").innerHTML = groups.filter(([, items]) => items).map(([label, items]) =>
-      `<div class="grp">${label}</div>` + items.map(i => `<button class="item" data-id="${i.id}" data-text="${esc(i.text)}"><span><b>${esc(i.text)}</b></span></button>`).join("")).join("");
-    document.querySelectorAll("#samples .item").forEach(it => it.addEventListener("click", () => {
+    const items = fromFile ? uploaded : (await (await fetch(url("/api/examples", {set, limit: 300}))).json()).items;
+    box.innerHTML = (fromFile ? `<div class="fromfile">${uploaded.length} requests from your file. Replayed as typed text: no score, the file's answers stay in your browser.</div>` : "") +
+      items.map(i => `<button class="item" data-id="${esc(i.id || "")}" data-text="${esc(i.text)}"><span><b>${esc(i.text)}</b></span></button>`).join("");
+    box.querySelectorAll(".item").forEach(it => it.addEventListener("click", () => {
       reset(); $("example").value = it.dataset.id; sampleText = $("text").value = it.dataset.text; closePops(); updateAction(); $("text").focus();
     }));
-  } catch (_) {}
+  } catch (_) { box.textContent = "Could not load the requests (is the server running?)."; }
 }
+// A file the organisers may hand over: dev.jsonl style (one JSON object per line with `text` or `words`), a JSON
+// array of those, or plain text with one request per line.
+function parseRequests(body) {
+  const asText = o => typeof o === "string" ? o : (o && typeof o === "object" ? (o.text || (Array.isArray(o.words) ? o.words.join(" ") : "")) : "");
+  let list;
+  try { const whole = JSON.parse(body); list = Array.isArray(whole) ? whole : null; } catch (_) { list = null; }
+  if (!list) list = body.split(/\r?\n/).filter(l => l.trim()).map(l => { try { return JSON.parse(l); } catch (_) { return l.trim(); } });
+  return list.map(asText).map(t => t.trim()).filter(Boolean).slice(0, 2000).map(text => ({id: "", text}));
+}
+$("upload").addEventListener("click", () => $("uploadfile").click());
+$("uploadfile").addEventListener("change", async () => {
+  const file = $("uploadfile").files[0]; if (!file) return;
+  if (file.size > 5e6) { say("That file is over 5 MB."); return; }
+  uploaded = parseRequests(await file.text());
+  if (!uploaded.length) { say("No requests found in that file."); return; }
+  const old = document.querySelector('#sampleset option[value^="file:"]'); if (old) old.remove();
+  const opt = document.createElement("option"); opt.value = "file:" + file.name; opt.textContent = "your file: " + file.name;
+  $("sampleset").appendChild(opt); $("sampleset").value = opt.value; $("uploadfile").value = ""; loadExamples();
+});
+$("sampleset").addEventListener("change", loadExamples);
 
 /* results tab */
 async function loadResults() {

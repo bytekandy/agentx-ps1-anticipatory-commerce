@@ -134,7 +134,8 @@ messages of 16 kHz, 16-bit, mono PCM audio, and the text message `{"stop": true}
 | `{"type": "ready", "sample_rate": 16000}` | The recogniser is loaded; start sending audio |
 | `{"type": "partial", "text": "beige looms"}` | The transcript so far (it may still change; show it, do not send it) |
 | `{"type": "word", "word": "Loomsy", "note": "heard \"looms see\", read as Loomsy"}` | A word that can no longer change, ready to send to `/api/ws`; `note` is set when a brand name was put back by sound (a guess) |
-| `{"type": "over"}` | Two seconds of silence: the request is over, send `{"finish": true}` to `/api/ws` |
+| `{"type": "over"}` | Ten seconds of silence after speech: the request is over. The page pauses (the shopper may type the rest) and sends `{"finish": true}` to `/api/ws` only on Enter or the arrow |
+| `{"type": "idle"}` | Nothing at all was said for ten seconds: the page stops listening |
 | `{"type": "error", ...}` | `voice_unavailable`, or `voice_too_long` (a session is at most 120 seconds of audio) |
 
 This endpoint decides nothing about products. The page sends each `word` to `/api/ws` exactly as it would a typed one.

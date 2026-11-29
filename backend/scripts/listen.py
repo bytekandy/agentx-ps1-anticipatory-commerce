@@ -3,7 +3,7 @@
     cd backend
     pip install -r requirements-voice.txt          # vosk and sounddevice (optional, not needed by the agent)
     python scripts/listen.py --download             # once: the small Indian-English model (37 MB) into backend/models/
-    python scripts/listen.py                        # speak; a 2-second silence ends the request and the answer is printed
+    python scripts/listen.py                        # speak; ten seconds of silence end the request and the answer is printed; ten seconds of nothing stops it
     python scripts/listen.py --wav request.wav      # the same from a recording (16-bit mono PCM)
     python scripts/listen.py --max-wasted-searches 1 --agent hybrid
 
@@ -36,6 +36,7 @@ from ask import Asker  # noqa: E402
 from anticipatory import speech  # noqa: E402
 from anticipatory.speech import (MODEL_DIR, MODEL_NAME, MODEL_URL, SAMPLE_RATE, BrandStream, VoiceUnavailable,  # noqa: E402,F401
                                  WordStream, listen_words, shop_vocabulary)
+from anticipatory.speech import PAUSE_SECONDS  # noqa: E402
 
 
 def wav_chunks(path: Path, block: int = 4000) -> Iterator[bytes]:
@@ -83,7 +84,7 @@ def download_model() -> None:
 
 
 def run(chunks: Iterable[bytes], recognizer, agent: str = "hybrid", out=print, max_wasted_searches: Optional[int] = None,
-        once: bool = False, pause_seconds: float = 2.0, brand_ear: bool = True) -> int:
+        once: bool = False, pause_seconds: float = PAUSE_SECONDS, brand_ear: bool = True) -> int:
     """Feed the heard words to the agent; print the answer after each long pause. Returns requests answered."""
     from anticipatory.lexicon import load_rows
     asker, answered = Asker(agent, out, max_wasted_searches), 0
@@ -97,6 +98,9 @@ def run(chunks: Iterable[bytes], recognizer, agent: str = "hybrid", out=print, m
             asker.feed(word)
 
     for word, over in listen_words(chunks, recognizer, pause_seconds):
+        if over == "idle":
+            out("(heard nothing, stopped listening)")
+            return answered
         if word:
             feed(stream.push(word) if stream else [(word, None)])
         if over:
@@ -120,8 +124,8 @@ def main(argv=None) -> int:
     parser.add_argument("--agent", choices=("hybrid", "heuristic", "learned"), default="hybrid")
     parser.add_argument("--max-wasted-searches", type=int, metavar="N", choices=range(0, 11))
     parser.add_argument("--once", action="store_true", help="stop after the first request")
-    parser.add_argument("--pause", type=float, default=2.0, metavar="SECONDS",
-                        help="silence that ends a request (default 2); shorter pauses inside it are ignored")
+    parser.add_argument("--pause", type=float, default=PAUSE_SECONDS, metavar="SECONDS",
+                        help="silence that ends a request (default 10); shorter pauses inside it are ignored")
     parser.add_argument("--no-brand-ear", action="store_true",
                         help="do not put brand names back by sound (\"looms see\" -> Loomsy)")
     parser.add_argument("--open-vocabulary", action="store_true",
@@ -133,7 +137,7 @@ def main(argv=None) -> int:
     recognizer = load_recognizer(Path(args.model), not args.open_vocabulary)
     chunks = wav_chunks(Path(args.wav)) if args.wav else microphone_chunks()
     if not args.wav:
-        print("Listening... say a request, e.g. 'beige Loomsy sneakers size ten under four thousand', then stay quiet for two seconds.")
+        print("Listening... say a request, e.g. 'beige Loomsy sneakers size ten under four thousand', then stay quiet for ten seconds.")
     try:
         run(chunks, recognizer, args.agent, print, args.max_wasted_searches, args.once, args.pause, not args.no_brand_ear)
     except KeyboardInterrupt:

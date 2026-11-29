@@ -54,6 +54,18 @@ class StretchGoalControlsTest(unittest.TestCase):
 
 
 
+class SamplesPopupTest(unittest.TestCase):
+    def test_the_popup_has_a_dev_file_dropdown_and_an_upload(self):
+        for name in ("dev", "dev_extra", "dev_extra_brutal", "dev_hinglish", "dev_hinglish_brutal"):
+            self.assertIn(f"<option>{name}</option>", HTML)
+        self.assertIn('id="uploadfile"', HTML)
+        self.assertIn("parseRequests", JS)
+
+    def test_a_second_click_on_the_mic_pauses_without_answering(self):
+        self.assertIn("Paused.", JS)
+        self.assertIn("stopVoice(false)", JS)
+
+
 class StableWordsTest(unittest.TestCase):
     """`stableWords` decides which spoken words are safe to send (runs the real function in Node)."""
 

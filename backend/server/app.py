@@ -246,7 +246,7 @@ def create_app(service: Optional[StreamService] = None, settings: Settings = Set
     async def voice(ws: WebSocket):
         """Send 16 kHz, 16-bit, mono PCM audio as binary messages and `{"stop": true}` when done. The server
         pushes `ready`, then `partial` (the transcript so far), `word` (a word that can no longer change, with
-        a `note` when a brand name was put back by sound) and `over` (two seconds of silence ended the request).
+        a `note` when a brand name was put back by sound) and `over` (ten seconds of silence ended the request) or `idle` (nothing was said for ten seconds).
         The words are for the page to send to `/api/ws`; this endpoint decides nothing about products."""
         if settings.api_key and not _key_matches(_supplied_key(ws.headers, ws.query_params),
                                                  settings.api_key):
@@ -273,7 +273,8 @@ def create_app(service: Optional[StreamService] = None, settings: Settings = Set
         def work() -> None:
             try:
                 for word, note, over in speech.spoken_words(iter(audio.get, None), recognizer, brand_ear, on_partial=partial):
-                    loop.call_soon_threadsafe(events.put_nowait, {"type": "over"} if over else {"type": "word", "word": word, "note": note})
+                    kind = {"type": "idle" if over == "idle" else "over"} if over else {"type": "word", "word": word, "note": note}
+                    loop.call_soon_threadsafe(events.put_nowait, kind)
             finally:
                 loop.call_soon_threadsafe(events.put_nowait, None)
 

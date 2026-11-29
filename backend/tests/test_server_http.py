@@ -249,6 +249,24 @@ class VoiceTest(ServerTestCase):
         self.assertTrue(any(e.get("note") for e in events if e["type"] == "word"))      # the brand put back by sound
         self.assertEqual([e["type"] for e in events][-1], "over")
 
+    def test_ten_seconds_of_nothing_says_idle(self):
+        from tests.test_listen import FakeRecognizer, QUIET
+        original = speech.load_recognizer
+        speech.load_recognizer = lambda *a, **k: FakeRecognizer([QUIET] * 45)
+        try:
+            with connect(f"{self.live.ws_url}/api/voice") as ws:
+                self.assertEqual(json.loads(ws.recv())["type"], "ready")
+                for _ in range(45):
+                    ws.send(b"\x00" * 8000)
+                kinds = []
+                for _ in range(10):
+                    kinds.append(json.loads(ws.recv())["type"])
+                    if kinds[-1] == "idle":
+                        break
+        finally:
+            speech.load_recognizer = original
+        self.assertIn("idle", kinds)
+
     def test_without_the_speech_model_the_first_message_is_an_error(self):
         def unavailable(*a, **k):
             raise speech.VoiceUnavailable("no speech model in x")

@@ -63,7 +63,7 @@ docs/              abstract, architecture note, assumptions and data, stream con
 ```
 pip install -r backend/requirements-voice.txt       # vosk and sounddevice; the agent itself needs neither
 python backend/scripts/listen.py --download          # once: a 37 MB Indian-English model into backend/models/
-python backend/scripts/listen.py                     # speak; 2 seconds of silence end the request (--pause 3 for longer)
+python backend/scripts/listen.py                     # speak; 10 seconds of silence end the request, 10 seconds of nothing stop it (--pause 5 for shorter)
 ```
 
 Short breaths inside a request do not end it. The recogniser is limited to the shop's words (colours, categories, numbers, price and size cues); `--open-vocabulary` turns that off. **Brand names:** the small speech model has no pronunciation for the 18 shop brands, so it writes what it heard ("looms see"). `listen.py` puts a brand back when the heard words sound like exactly ONE brand (a consonant skeleton, `anticipatory/phonetic.py`: "looms see", "lumsy" and "loom see" all read as Loomsy) and prints every substitution, e.g. `[heard "looms see", read as Loomsy]`; `--no-brand-ear` turns it off. It is a guess, it costs one word of delay for an unfamiliar word, and two brands (Audora, Horavo) have too short a sound to match safely. Words the agent cannot use get "I did not understand anything I can search for" and no answer.

@@ -2,8 +2,8 @@
 
 Vosk is a streaming recogniser: it reports the words heard so far while the shopper is still speaking. A
 word is passed on only once it cannot change any more (`WordStream`): every word but the last one being
-said, and every word once the pause makes the result final. A request is over after two seconds of real
-silence (`listen_words`). The small speech model has no pronunciation for the shop's brand names, so it writes
+said, and every word once the pause makes the result final. A request is over after ten seconds of real
+silence, and listening stops after ten seconds in which nothing was said at all (`listen_words`). The small speech model has no pronunciation for the shop's brand names, so it writes
 what it heard ("looms see"); words that sound like exactly one brand are put back as that brand and every
 substitution is reported (`BrandStream`, by sound: `phonetic.py`).
 
@@ -21,6 +21,7 @@ MODEL_NAME = "vosk-model-small-en-in-0.4"
 MODEL_URL = f"https://alphacephei.com/vosk/models/{MODEL_NAME}.zip"
 MODEL_DIR = Path(__file__).resolve().parents[1] / "models" / MODEL_NAME
 SAMPLE_RATE = 16000
+PAUSE_SECONDS = 10.0        # silence that ends a request, and the time to wait for a first word before giving up
 
 
 class VoiceUnavailable(RuntimeError):
@@ -49,9 +50,10 @@ class WordStream:
         self.sent = 0
 
 
-def listen_words(chunks: Iterable[bytes], recognizer, pause_seconds: float = 2.0,
+def listen_words(chunks: Iterable[bytes], recognizer, pause_seconds: float = PAUSE_SECONDS,
                  block_seconds: float = 0.25, on_partial=None) -> Iterator[tuple]:
-    """(word, False) for every word that becomes stable, and (None, True) when the request is over.
+    """(word, False) for every word that becomes stable, (None, True) when the request is over, and
+    (None, "idle") when nothing at all was said for `pause_seconds` (the listener should stop).
 
     A request is over after `pause_seconds` of real silence, not at the recogniser's own short pauses
     (about half a second): "beige Loomsy sneakers ... size ten ... under four thousand" with breaths
@@ -75,6 +77,9 @@ def listen_words(chunks: Iterable[bytes], recognizer, pause_seconds: float = 2.0
         if open_request and quiet >= pause_seconds:
             yield None, True
             open_request, quiet = False, 0.0
+        elif not open_request and quiet >= pause_seconds:
+            yield None, "idle"
+            quiet = 0.0
     tail = json.loads(recognizer.FinalResult()).get("text", "") if hasattr(recognizer, "FinalResult") else ""
     for word in stream.update(tail, final=True):
         yield word, False
@@ -130,10 +135,10 @@ def load_recognizer(model_dir: Path = MODEL_DIR, limit_vocabulary: bool = True):
     return vosk.KaldiRecognizer(model, SAMPLE_RATE)
 
 
-def spoken_words(chunks: Iterable[bytes], recognizer, brand_ear: bool = True, pause_seconds: float = 2.0,
+def spoken_words(chunks: Iterable[bytes], recognizer, brand_ear: bool = True, pause_seconds: float = PAUSE_SECONDS,
                  on_partial=None) -> Iterator[tuple]:
     """(word, note, over): `word` is a word to feed the agent (None when `over`), `note` says a brand was put
-    back ("heard \"looms see\", read as Loomsy"), `over` is True when two seconds of silence end the request."""
+    back ("heard \"looms see\", read as Loomsy"), `over` is True when `pause_seconds` of silence end the request, and "idle" when nothing was said at all."""
     from .lexicon import load_rows
     stream = BrandStream({r["brand"] for r in load_rows()}, [w for w in shop_vocabulary() if w != "[unk]"]) \
         if brand_ear else None
@@ -142,10 +147,10 @@ def spoken_words(chunks: Iterable[bytes], recognizer, brand_ear: bool = True, pa
             for out, note in (stream.push(word) if stream else [(word, None)]):
                 yield out, note, False
         if over:
-            if stream:
+            if stream and over is True:
                 for out, note in stream.flush():
                     yield out, note, False
-            yield None, None, True
+            yield None, None, over
 
 
 class BrandStream:

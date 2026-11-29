@@ -58,6 +58,11 @@
       <div class="pop">
         <button class="chip2" data-pop="samplepop">Samples <i class="car"></i></button>
         <div class="menu up" id="samplepop">
+          <div class="sethead">
+            <select id="sampleset" aria-label="Which dev file"><option>dev</option><option>dev_extra</option><option>dev_extra_brutal</option><option>dev_hinglish</option><option>dev_hinglish_brutal</option></select>
+            <button id="upload" class="accept" type="button" title="Use requests from your own file: one JSON object per line with a text or words field (like dev.jsonl), or one request per line">Upload file</button>
+            <input id="uploadfile" type="file" accept=".jsonl,.json,.txt" hidden>
+          </div>
           <div id="samples" class="scroll"></div>
           <div class="foot"><span>Pause per word</span><b id="delaynum">450 ms</b>
             <input id="delay" type="range" min="0" max="1200" step="50" value="450"></div>
@@ -76,7 +81,7 @@
       <button id="mic" class="icon mic" title="Speak the request" aria-label="Speak"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
       <button id="act" class="send" title="Send" aria-label="Send" hidden>&#8593;</button>
     </div>
-    <p class="hint">A word is sent when you type a space and cannot be taken back. To correct yourself, say it: "black, no wait, white". Or press the microphone and speak; two seconds of silence ends the request.</p>
+    <p class="hint">A word is sent when you type a space and cannot be taken back. To correct yourself, say it: "black, no wait, white". Or press the microphone and speak. Press it again to pause (then type, or press Enter to get the answer); ten seconds of silence also stops it.</p>
   </footer>
 </main>
 

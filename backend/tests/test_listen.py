@@ -86,8 +86,8 @@ class ListenWordsTest(unittest.TestCase):
         self.assertEqual([(w, over) for w, over in got],
                          [("black", False), ("cap", False), (None, True), ("white", False), ("wallet", False), (None, True)])
 
-    def test_silence_alone_is_never_a_request(self):
-        self.assertEqual(words_of([QUIET] * 6), [])
+    def test_silence_alone_is_never_a_request_and_ends_in_idle(self):
+        self.assertEqual(set(words_of([QUIET] * 6)), {(None, "idle")})
 
     def test_a_request_cut_off_by_the_end_of_the_recording_still_ends(self):
         got = words_of([("", "black cap")])
