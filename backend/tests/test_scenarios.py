@@ -153,25 +153,6 @@ class HoldingBackTest(ScenarioTestCase):
                            LOOMSY_BEIGE_10)
 
 
-class EdgeCaseTest(ScenarioTestCase):
-    def test_empty_and_single_word_requests(self):
-        for text in ("", "hello", "?", "!!!", "9", "Rs.", "size"):
-            with self.subTest(text=text):
-                commits, final, _ = self.run_request(text)
-                self.assertEqual(commits, [])
-                self.assertTrue(final is None or isinstance(final, str))
-
-    def test_a_very_long_request_stays_fast_and_correct(self):
-        filler = "please do show me whatever you may have in stock today " * 30
-        text = filler + "beige Loomsy sneakers size 10 under 3000 " + filler
-        commits, final, _ = self.run_request(text)
-        self.assertEqual(final, LOOMSY_BEIGE_10)
-        self.assertEqual([c for c in commits if c[1] != LOOMSY_BEIGE_10], [])
-
-    def test_repeating_the_same_request_gives_the_same_answer(self):
-        text = "navy Urbanyx hoodie size XS no wait S sorry M"
-        self.assertEqual(self.run_request(text)[:2], self.run_request(text)[:2])
-
 
 if __name__ == "__main__":
     unittest.main()

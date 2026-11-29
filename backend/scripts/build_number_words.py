@@ -85,7 +85,7 @@ def variants(dakshina: Path) -> Dict[str, List[str]]:
                 natives[p[1].lower()].add(p[0])
                 roms[p[0]].add(p[1].lower())
     english = english_words()
-    from anticipatory.romanisation import romanisation_key
+    from anticipatory.correction import romanisation_key
 
     def close_to(spelling: str, canonical: str) -> bool:
         """One edit away, or the same romanisation key: a spelling of that word, not another word."""

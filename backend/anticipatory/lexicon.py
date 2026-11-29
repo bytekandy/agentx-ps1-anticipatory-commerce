@@ -149,9 +149,9 @@ class Lexicon:
         rows = list(rows)
         self._generated = load_generated() if generated is None else generated
         if hinglish == "auto":
-            from .translate import HinglishDictionary
+            from .correction import HinglishDictionary
             hinglish = HinglishDictionary.load()
-        self.hinglish = hinglish or None            # romanised Hindi -> English (translate.py)
+        self.hinglish = hinglish or None            # romanised Hindi -> English (correction.py)
         self.config = config or DEFAULT_CONFIG.vocab
         self.categories: FrozenSet[str] = frozenset(r["category"] for r in rows)
         self.colours: FrozenSet[str] = frozenset(r["colour"] for r in rows)

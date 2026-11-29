@@ -161,7 +161,7 @@ class NoFalseCorrectionTest(CorrectorTestCase):
         """Dev has no typos, so any correction there would be a false one (test only)."""
         with open(DEV_PATH, encoding="utf-8") as fh:
             rows = [json.loads(line) for line in fh if line.strip()]
-        from anticipatory.translate import HinglishDictionary
+        from anticipatory.correction import HinglishDictionary
         dictionary = HinglishDictionary.load()          # a Hindi word is glossed before spelling is checked
         fixed = {(t.text, self.fix(t.text)) for r in rows for t in tokenize(r["words"])
                  if self.fix(t.text) and not dictionary.meanings(t.text)}
@@ -244,7 +244,7 @@ class KeyboardDistanceTest(unittest.TestCase):
     """The keyboard facts are a 26 x 26 distance table (data/keyboard_distance.tsv), not a hand list."""
 
     def test_the_table_is_a_symmetric_26_by_26_matrix_with_a_zero_diagonal(self):
-        from anticipatory.keyboard import KEY_DISTANCE
+        from anticipatory.spelling import KEY_DISTANCE
         self.assertEqual(len(KEY_DISTANCE), 26)
         for a, row in KEY_DISTANCE.items():
             self.assertEqual(len(row), 26)
@@ -253,18 +253,18 @@ class KeyboardDistanceTest(unittest.TestCase):
                 self.assertAlmostEqual(d, KEY_DISTANCE[b][a], places=2)
 
     def test_distances_follow_the_keyboard(self):
-        from anticipatory.keyboard import KEY_DISTANCE
+        from anticipatory.spelling import KEY_DISTANCE
         self.assertLess(KEY_DISTANCE["a"]["s"], KEY_DISTANCE["a"]["d"])      # next door, then two along
         self.assertLess(KEY_DISTANCE["q"]["w"], KEY_DISTANCE["q"]["p"])
         self.assertGreater(KEY_DISTANCE["q"]["p"], 8.0)                      # opposite ends of the top row
 
     def test_a_slip_costs_more_the_further_the_key(self):
-        from anticipatory.keyboard import slip_cost
+        from anticipatory.spelling import slip_cost
         costs = [slip_cost(b, "a", CFG) for b in ("s", "x", "d", "e", "g", "p")]
         self.assertEqual(costs[0], CFG.cost_neighbour_key)                   # touching
         self.assertEqual(costs[-1], CFG.cost_substitution)                   # far away
         self.assertEqual(costs, sorted(costs))
 
     def test_a_character_outside_the_table_costs_a_plain_substitution(self):
-        from anticipatory.keyboard import slip_cost
+        from anticipatory.spelling import slip_cost
         self.assertEqual(slip_cost("1", "a", CFG), CFG.cost_substitution)
