@@ -44,11 +44,13 @@ class Asker:
         self.bot.start("ask")
         self.committed = None
         self.words = 0
+        self.heard = []
 
     def feed(self, word: str) -> None:
         reply = self.bot.observe(word)
         record = self.bot.trace[-1]
         self.words += 1
+        self.heard.append(word)
         filters = ", ".join(f"{k}={v}" for k, v in record.filters.items() if v is not None) or "nothing yet"
         line = f"{word:<14} sure {record.confidence:.2f}  {filters}"
         if record.unresolved:
@@ -58,9 +60,16 @@ class Asker:
             line += f"\n  >>> COMMIT after word {record.index}: {describe(self.rows[reply['commit']])}"
         self.out(line)
 
+    def understood_something(self) -> bool:
+        filters = self.bot.trace[-1].filters if self.bot.trace else {}
+        return any(v is not None for v in filters.values())
+
     def finish(self) -> None:
-        final = self.bot.finish()
         self.out("")
+        if not self.understood_something():
+            self.out(f"I did not understand anything I can search for (heard: {' '.join(self.heard)}).")
+            return
+        final = self.bot.finish()
         if self.committed:
             self.out(f"Committed early after word {self.committed[0]} of {self.words}.")
         else:

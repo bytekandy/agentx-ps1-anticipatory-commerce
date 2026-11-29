@@ -3,7 +3,7 @@
     cd backend
     pip install -r requirements-voice.txt          # vosk and sounddevice (optional, not needed by the agent)
     python scripts/listen.py --download             # once: the small Indian-English model (37 MB) into backend/models/
-    python scripts/listen.py                        # speak; a pause ends the request and the answer is printed
+    python scripts/listen.py                        # speak; a 2-second silence ends the request and the answer is printed
     python scripts/listen.py --wav request.wav      # the same from a recording (16-bit mono PCM)
     python scripts/listen.py --max-wasted-searches 1 --agent hybrid
 
@@ -59,27 +59,36 @@ class WordStream:
         self.sent = 0
 
 
-def listen_words(chunks: Iterable[bytes], recognizer) -> Iterator[tuple]:
-    """(word, request_over) for every word that becomes stable, from raw 16-bit audio chunks.
+def listen_words(chunks: Iterable[bytes], recognizer, pause_seconds: float = 2.0,
+                 block_seconds: float = 0.25) -> Iterator[tuple]:
+    """(word, False) for every word that becomes stable, and (None, True) when the request is over.
 
-    `recognizer` has Vosk's three methods: AcceptWaveform(bytes) -> bool, PartialResult(), Result().
-    `request_over` is True on the last word of an utterance (the recogniser decided you paused)."""
-    stream = WordStream()
+    A request is over after `pause_seconds` of real silence, not at the recogniser's own short pauses
+    (about half a second): "beige Loomsy sneakers ... size ten ... under four thousand" with breaths
+    between the parts is one request. `recognizer` has Vosk's methods: AcceptWaveform(bytes) -> bool,
+    PartialResult(), Result(), FinalResult(). `block_seconds` is the length of one audio chunk."""
+    stream, quiet, open_request = WordStream(), 0.0, False
     for chunk in chunks:
         if recognizer.AcceptWaveform(chunk):
             words = stream.update(json.loads(recognizer.Result()).get("text", ""), final=True)
-            for i, word in enumerate(words):
-                yield word, i == len(words) - 1
-            if not words and stream.sent:
-                yield None, True                         # a pause after words that were all already sent
             stream.reset()
+            speaking = False
         else:
-            for word in stream.update(json.loads(recognizer.PartialResult()).get("partial", ""), final=False):
-                yield word, False
+            partial = json.loads(recognizer.PartialResult()).get("partial", "")
+            words, speaking = stream.update(partial, final=False), bool(partial.strip())
+        for word in words:
+            yield word, False
+        open_request = open_request or bool(words) or speaking
+        quiet = 0.0 if (words or speaking) else quiet + block_seconds
+        if open_request and quiet >= pause_seconds:
+            yield None, True
+            open_request, quiet = False, 0.0
     tail = json.loads(recognizer.FinalResult()).get("text", "") if hasattr(recognizer, "FinalResult") else ""
-    words = stream.update(tail, final=True)
-    for i, word in enumerate(words):
-        yield word, i == len(words) - 1
+    for word in stream.update(tail, final=True):
+        yield word, False
+        open_request = True
+    if open_request:
+        yield None, True
 
 
 def wav_chunks(path: Path, block: int = 4000) -> Iterator[bytes]:
@@ -119,7 +128,30 @@ def download_model() -> None:
     print(f"model ready in {MODEL_DIR}")
 
 
-def load_recognizer(model_dir: Path):
+def shop_vocabulary() -> List[str]:
+    """The words the recogniser is limited to: the shop's own (categories, colours, brands), the number
+    words, the cue and marker words of `grammar.py`, and the little words of a request. "[unk]" absorbs
+    everything else. The small model has no pronunciation for the 18 brand names, so Vosk ignores those
+    words; the colours, categories, numbers and cues are the gain."""
+    import re
+    from anticipatory.grammar import (AFTERTHOUGHT_WORDS, ANNOUNCING_CONNECTORS, CORRECTION_MARKER_WORDS,
+                                      PRICE_CEILING_CUES, PRICE_FLOOR_CUES, SIZE_CUES)
+    from anticipatory.lexicon import load_rows
+    from anticipatory.numbers import _WORDS
+    words = set()
+    for row in load_rows():
+        for column in ("brand", "category", "colour"):
+            words.update(re.split(r"[\s-]+", row[column].lower()))
+    words |= {w for w, (_, _, language) in _WORDS.items() if language == "en"}
+    words |= {w for cue in PRICE_CEILING_CUES | PRICE_FLOOR_CUES for w in cue} | SIZE_CUES
+    words |= CORRECTION_MARKER_WORDS | AFTERTHOUGHT_WORDS | ANNOUNCING_CONNECTORS
+    words |= {"i", "want", "need", "show", "me", "a", "an", "the", "for", "get", "find", "looking", "please",
+              "small", "medium", "large", "extra", "double", "make", "that", "to", "of", "from", "under",
+              "size", "nine", "ten", "eleven", "twelve", "rupees", "thousand", "hundred", "k"}
+    return sorted(w for w in words if w.isalpha()) + ["[unk]"]
+
+
+def load_recognizer(model_dir: Path, limit_vocabulary: bool = True):
     try:
         import vosk
     except ImportError:
@@ -127,14 +159,20 @@ def load_recognizer(model_dir: Path):
     if not model_dir.exists():
         raise SystemExit(f"no speech model in {model_dir}; run `python scripts/listen.py --download` once")
     vosk.SetLogLevel(-1)
-    return vosk.KaldiRecognizer(vosk.Model(str(model_dir)), SAMPLE_RATE)
+    model = vosk.Model(str(model_dir))
+    if limit_vocabulary:
+        # only words the model can pronounce: it has none of the shop's brand names, and asking for them
+        # would only make Vosk print a warning for each
+        known = [w for w in shop_vocabulary() if w == "[unk]" or model.vosk_model_find_word(w) >= 0]
+        return vosk.KaldiRecognizer(model, SAMPLE_RATE, json.dumps(known))
+    return vosk.KaldiRecognizer(model, SAMPLE_RATE)
 
 
 def run(chunks: Iterable[bytes], recognizer, agent: str = "hybrid", out=print, max_wasted_searches: Optional[int] = None,
-        once: bool = False) -> int:
-    """Feed the heard words to the agent; print the answer at every pause. Returns the requests answered."""
+        once: bool = False, pause_seconds: float = 2.0) -> int:
+    """Feed the heard words to the agent; print the answer after each long pause. Returns requests answered."""
     asker, answered = Asker(agent, out, max_wasted_searches), 0
-    for word, over in listen_words(chunks, recognizer):
+    for word, over in listen_words(chunks, recognizer, pause_seconds):
         if word:
             asker.feed(word)
         if over and asker.words:
@@ -144,9 +182,6 @@ def run(chunks: Iterable[bytes], recognizer, agent: str = "hybrid", out=print, m
                 return answered
             asker.start()
             out("\n(listening for the next request, Ctrl-C to stop)")
-    if asker.words:                                      # the audio ended in the middle of a request
-        asker.finish()
-        answered += 1
     return answered
 
 
@@ -158,16 +193,20 @@ def main(argv=None) -> int:
     parser.add_argument("--agent", choices=("hybrid", "heuristic", "learned"), default="hybrid")
     parser.add_argument("--max-wasted-searches", type=int, metavar="N", choices=range(0, 11))
     parser.add_argument("--once", action="store_true", help="stop after the first request")
+    parser.add_argument("--pause", type=float, default=2.0, metavar="SECONDS",
+                        help="silence that ends a request (default 2); shorter pauses inside it are ignored")
+    parser.add_argument("--open-vocabulary", action="store_true",
+                        help="do not limit the recogniser to the shop's words")
     args = parser.parse_args(argv)
     if args.download:
         download_model()
         return 0
-    recognizer = load_recognizer(Path(args.model))
+    recognizer = load_recognizer(Path(args.model), not args.open_vocabulary)
     chunks = wav_chunks(Path(args.wav)) if args.wav else microphone_chunks()
     if not args.wav:
-        print("Listening... say a request, e.g. 'beige Loomsy sneakers size ten under four thousand', then pause.")
+        print("Listening... say a request, e.g. 'beige Loomsy sneakers size ten under four thousand', then stay quiet for two seconds.")
     try:
-        run(chunks, recognizer, args.agent, print, args.max_wasted_searches, args.once)
+        run(chunks, recognizer, args.agent, print, args.max_wasted_searches, args.once, args.pause)
     except KeyboardInterrupt:
         print("\nstopped")
     return 0

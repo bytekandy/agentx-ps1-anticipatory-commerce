@@ -54,40 +54,87 @@ class WordStreamTest(unittest.TestCase):
         self.assertEqual(s.update("four five", True), ["four", "five"])
 
 
-class ListenWordsTest(unittest.TestCase):
-    def test_words_arrive_before_the_pause_and_the_last_word_ends_the_request(self):
-        steps = [("beige", None), ("beige loomsy", None), ("beige loomsy sneakers", None),
-                 ("", "beige loomsy sneakers size ten")]
-        got = list(listen.listen_words([b"x"] * len(steps), FakeRecognizer(steps)))
-        self.assertEqual([w for w, _ in got], ["beige", "loomsy", "sneakers", "size", "ten"])
-        self.assertEqual([over for _, over in got], [False, False, False, False, True])
+QUIET = ("", None)            # a chunk of silence: nothing being said, nothing heard
+PAUSE = dict(pause_seconds=0.5, block_seconds=0.25)       # two quiet chunks end a request in these tests
 
-    def test_two_requests_in_one_recording(self):
-        steps = [("", "black cap"), ("white", None), ("", "white wallet")]
-        got = list(listen.listen_words([b"x"] * 3, FakeRecognizer(steps)))
-        self.assertEqual([w for w, _ in got], ["black", "cap", "white", "wallet"])
-        self.assertEqual([over for _, over in got], [False, True, False, True])
+
+def words_of(steps, **kw):
+    return list(listen.listen_words([b"x"] * len(steps), FakeRecognizer(steps), **{**PAUSE, **kw}))
+
+
+class ListenWordsTest(unittest.TestCase):
+    def test_words_arrive_before_the_recogniser_pauses_and_a_long_silence_ends_the_request(self):
+        steps = [("beige", None), ("beige loomsy", None), ("beige loomsy sneakers", None),
+                 ("", "beige loomsy sneakers size ten"), QUIET, QUIET]
+        got = words_of(steps)
+        self.assertEqual([w for w, _ in got], ["beige", "loomsy", "sneakers", "size", "ten", None])
+        self.assertEqual([over for _, over in got], [False] * 5 + [True])
+
+    def test_the_recogniser_pausing_inside_a_request_does_not_end_it(self):
+        # Vosk ends an utterance after about half a second; the shopper is still going
+        steps = [("", "beige loomsy sneakers"), QUIET, ("", "size ten"), QUIET, ("", "under four thousand"), QUIET, QUIET]
+        got = words_of(steps)
+        self.assertEqual([w for w, _ in got if w],
+                         ["beige", "loomsy", "sneakers", "size", "ten", "under", "four", "thousand"])
+        self.assertEqual(sum(1 for _, over in got if over), 1)
+
+    def test_two_requests_separated_by_a_long_silence(self):
+        steps = [("", "black cap"), QUIET, QUIET, QUIET, ("", "white wallet"), QUIET, QUIET]
+        got = words_of(steps)
+        self.assertEqual([(w, over) for w, over in got],
+                         [("black", False), ("cap", False), (None, True), ("white", False), ("wallet", False), (None, True)])
+
+    def test_silence_alone_is_never_a_request(self):
+        self.assertEqual(words_of([QUIET] * 6), [])
+
+    def test_a_request_cut_off_by_the_end_of_the_recording_still_ends(self):
+        got = words_of([("", "black cap")])
+        self.assertEqual([w for w, _ in got], ["black", "cap", None])
+
+
+def request_steps(text):
+    words = text.split()
+    return [(" ".join(words[:i]), None) for i in range(1, len(words))] + [("", " ".join(words)), QUIET, QUIET]
 
 
 class RunTest(unittest.TestCase):
-    def test_a_spoken_request_gets_the_same_answer_as_a_typed_one(self):
-        text = "beige Loomsy sneakers size ten under four thousand please".split()
-        steps = [(" ".join(text[:i]), None) for i in range(1, len(text))] + [("", " ".join(text))]
+    def drive(self, text, **kw):
         lines = []
-        answered = listen.run([b"x"] * len(steps), FakeRecognizer(steps), out=lines.append, once=True)
-        out = "\n".join(lines)
+        steps = request_steps(text)
+        original = listen.listen_words
+        listen.listen_words = lambda chunks, rec, pause_seconds=2.0, block_seconds=0.25: original(
+            chunks, rec, 0.5, 0.25)
+        try:
+            answered = listen.run([b"x"] * len(steps), FakeRecognizer(steps), out=lines.append, once=True, **kw)
+        finally:
+            listen.listen_words = original
+        return answered, "\n".join(lines)
+
+    def test_a_spoken_request_gets_the_same_answer_as_a_typed_one(self):
+        answered, out = self.drive("beige Loomsy sneakers size ten under four thousand please")
         self.assertEqual(answered, 1)
         self.assertIn("COMMIT after word", out)                  # the agent reacted before the pause
         self.assertIn("Final answer: Loomsy Street Sneakers, Beige", out)
 
     def test_the_search_limit_applies_to_spoken_requests(self):
-        text = "beige Loomsy sneakers size ten under four thousand please".split()
-        steps = [(" ".join(text[:i]), None) for i in range(1, len(text))] + [("", " ".join(text))]
-        lines = []
-        listen.run([b"x"] * len(steps), FakeRecognizer(steps), out=lines.append, max_wasted_searches=0, once=True)
-        out = "\n".join(lines)
+        _, out = self.drive("beige Loomsy sneakers size ten under four thousand please", max_wasted_searches=0)
         self.assertNotIn("COMMIT after word", out)
         self.assertIn("(limit: 0 wasted)", out)
+
+    def test_words_it_cannot_use_get_an_honest_answer_not_a_random_product(self):
+        answered, out = self.drive("my name is and carrot")
+        self.assertEqual(answered, 1)
+        self.assertIn("I did not understand anything I can search for (heard: my name is and carrot)", out)
+        self.assertNotIn("Final answer", out)
+
+
+class VocabularyTest(unittest.TestCase):
+    def test_the_recogniser_is_limited_to_the_shops_words(self):
+        words = listen.shop_vocabulary()
+        for expected in ("beige", "sneakers", "navy", "under", "thousand", "ten", "size", "[unk]"):
+            self.assertIn(expected, words)
+        self.assertNotIn("pizza", words)
+        self.assertEqual(words, sorted(words[:-1]) + ["[unk]"])
 
 
 class RealRecognizerTest(unittest.TestCase):
@@ -109,7 +156,7 @@ class RealRecognizerTest(unittest.TestCase):
                 w.setnchannels(1); w.setsampwidth(2); w.setframerate(listen.SAMPLE_RATE)
                 w.writeframes(struct.pack("<h", 0) * listen.SAMPLE_RATE)
             recognizer = listen.load_recognizer(listen.MODEL_DIR)
-            self.assertEqual(list(listen.listen_words(listen.wav_chunks(path), recognizer)), [])   # silence: no words
+            self.assertEqual(list(listen.listen_words(listen.wav_chunks(path), recognizer)), [])   # silence: nothing
 
 
 if __name__ == "__main__":

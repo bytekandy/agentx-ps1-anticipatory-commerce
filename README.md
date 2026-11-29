@@ -63,8 +63,10 @@ docs/              abstract, architecture note, assumptions and data, stream con
 ```
 pip install -r backend/requirements-voice.txt       # vosk and sounddevice; the agent itself needs neither
 python backend/scripts/listen.py --download          # once: a 37 MB Indian-English model into backend/models/
-python backend/scripts/listen.py                     # speak, then pause; add --max-wasted-searches 1 if you like
+python backend/scripts/listen.py                     # speak; 2 seconds of silence end the request (--pause 3 for longer)
 ```
+
+Short breaths inside a request do not end it. The recogniser is limited to the shop's words (colours, categories, numbers, price and size cues); `--open-vocabulary` turns that off. **Known limit:** the small speech model has no pronunciation for the 18 shop brand names (Loomsy, Pacevo, Strydo...), so a spoken brand is not understood; say the colour, the product, the size and the budget, or type the brand. Words the agent cannot use get "I did not understand anything I can search for" and no answer.
 
 The web page has the same thing as a microphone button (shown only in browsers that have speech recognition, such as Chrome); its words go through the same path as typing.
 
