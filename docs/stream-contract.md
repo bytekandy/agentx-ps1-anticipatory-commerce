@@ -98,6 +98,7 @@ nothing.
 | `GET /api/replay?text=...` or `?example=dev-0006` | Stream a whole request as server-sent events. Also `agent=`, `max_wasted_searches=` (0 to 10, see below) and `delay_ms=` (default 400, capped at 2000) | `200` event stream |
 | `GET /api/examples?set=dev&tag=correction&limit=50&offset=0` | List dev or dev_extra requests (`set`: `dev`, `dev_extra`; `tag` optional, `plain` allowed) | `200` list |
 | `GET /api/examples/{id}` | One example with its gold answer | `200` detail |
+| `POST /api/upload` | Keep a test file in memory as the set `upload` (body `{"name", "data"}`, `data` is the file text in dev.jsonl format, up to 5 MB and 2,000 requests). It is then listed with `GET /api/examples?set=upload`, replayed and scored with `example=upload:<id>`, and scored whole with `GET /api/results/upload` | `200` upload summary |
 | `GET /api/results/{set}` | The committed results of the final agent on a set, summarised with the kit's scorer, with the kit baseline | `200` results |
 | `WS /api/ws?agent=hybrid&request_id=abc` | Live, pushed (section 7) | upgrade |
 | `WS /api/voice` | Speech to words (section 7b): audio in, words out | upgrade |
@@ -248,15 +249,15 @@ Every error is JSON `{"error": {"code": "...", "message": "..."}}` with the righ
 | Status | `code` | When |
 |---|---|---|
 | 400 | `bad_word` | Not a string, empty, contains spaces, or longer than 100 characters |
-| 400 | `bad_json`, `bad_request` | The body or message is not what the endpoint takes (missing or mistyped fields, an empty word list, replay needs exactly one of `text`, `example`, a non-numeric number) |
+| 400 | `bad_json`, `bad_request`, `bad_upload`, `nothing_to_score` | The body or message is not what the endpoint takes (missing or mistyped fields, an empty word list, replay needs exactly one of `text`, `example`, a non-numeric number) |
 | 400 | `unknown_agent` | `agent` is not one of the listed names |
 | 400 | `bad_search_limit` | `max_wasted_searches` is not a whole number from 0 to 10 |
 | 400 | `text_too_long` | A replayed text over 4000 characters |
 | 401 | `unauthorized` | A key is required and was missing or wrong |
-| 404 | `unknown_example`, `unknown_set`, `no_results`, `not_found` | No such thing |
+| 404 | `unknown_example`, `unknown_set`, `no_results`, `no_upload`, `not_found` | No such thing |
 | 405 | `method_not_allowed` | The path exists but not for that method |
 | 409 | `run_finished` | A word or a second finish sent to a finished run (WebSocket) |
-| 413 | `too_many_words`, `body_too_large` | More than 500 words in a request, or a body over 16 KB |
+| 413 | `too_many_words`, `body_too_large`, `too_many_requests` | More than 500 words in a request, a body over 16 KB (5 MB for `/api/upload`), or more than 2,000 requests in an uploaded file |
 | 500 | `internal` | A bug; the message is generic on purpose |
 
 ## 10. Limits, and what is still not covered

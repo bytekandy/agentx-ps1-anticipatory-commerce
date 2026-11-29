@@ -3,8 +3,11 @@
 # macOS, Linux, or Git Bash / WSL on Windows. On macOS you can also double-click start.command.
 #
 #   ./run.sh                     set up if needed, start both, open the page in your browser
-#   BACKEND_PORT=9000 FRONTEND_PORT=3000 ./run.sh      other ports
-#   NO_BROWSER=1 ./run.sh        do not open a browser
+#   ./run.sh --voice             also install the speech package and model, so the microphone works in any browser
+#   ./run.sh --backend-port 9000 --frontend-port 3000      other ports (--port is the backend's)
+#   ./run.sh --no-browser        do not open a browser
+#   ./run.sh --api-key SECRET --cors-origin http://localhost:3000     any other option goes to `python -m server`
+#   BACKEND_PORT=9000 FRONTEND_PORT=3000 NO_BROWSER=1 ./run.sh        the same ports and switch as variables
 #
 # Needs Python 3.11 or newer and curl. The first run creates backend/.venv and installs the
 # server packages into it. Ctrl-C stops both.
@@ -13,11 +16,22 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 die() { echo "error: $*" >&2; exit 1; }
-case "${1:-}" in -h|--help) sed -n '2,/^set /{/^#/s/^# \{0,1\}//p;}' run.sh; exit 0 ;; esac
-command -v curl >/dev/null || die "curl not found; install it, or run backend/setup.sh and frontend/run.sh yourself"
-
 backend_port="${BACKEND_PORT:-8765}"
 frontend_port="${FRONTEND_PORT:-5173}"
+voice_flag=()
+server_args=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -h|--help) sed -n '2,/^set /{/^#/s/^# \{0,1\}//p;}' run.sh; exit 0 ;;
+        --voice) voice_flag=(--voice); shift ;;
+        --no-browser) NO_BROWSER=1; shift ;;
+        --backend-port|--port) [ $# -ge 2 ] || die "$1 needs a value"; backend_port="$2"; shift 2 ;;
+        --frontend-port) [ $# -ge 2 ] || die "$1 needs a value"; frontend_port="$2"; shift 2 ;;
+        *) server_args+=("$1"); shift ;;
+    esac
+done
+command -v curl >/dev/null || die "curl not found; install it, or run backend/setup.sh and frontend/run.sh yourself"
+
 api="http://127.0.0.1:$backend_port"
 page="http://127.0.0.1:$frontend_port/?api=$api"
 
@@ -25,7 +39,7 @@ up() { curl -s -o /dev/null --max-time 1 "$1"; }
 up "$api/api/health" && die "port $backend_port is already in use (another copy running?); set BACKEND_PORT"
 up "http://127.0.0.1:$frontend_port/" && die "port $frontend_port is already in use; set FRONTEND_PORT"
 
-./backend/setup.sh --setup-only
+./backend/setup.sh --setup-only ${voice_flag[@]+"${voice_flag[@]}"}
 
 pids=()
 cleanup() {
@@ -37,7 +51,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
-./backend/setup.sh --api-only --port "$backend_port" & pids+=($!)
+./backend/setup.sh --api-only --port "$backend_port" ${server_args[@]+"${server_args[@]}"} & pids+=($!)
 for _ in $(seq 1 60); do
     up "$api/api/health" && break
     kill -0 "${pids[0]}" 2>/dev/null || die "the backend stopped while starting (see the output above)"

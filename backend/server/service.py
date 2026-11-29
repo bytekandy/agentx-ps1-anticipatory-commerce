@@ -35,6 +35,7 @@ import search as kit_search  # the kit's search, behind the counted tool below
 from .events import (BACKEND, ProductDirectory, ServiceError, VERSION, final_event, start_event,
                      word_event)
 
+UPLOAD_SET = "upload"           # the one file a person has uploaded, kept in memory
 AGENT_NAMES = ("hybrid", "heuristic", "learned")
 DATASETS = {"dev": (BACKEND / "dev.jsonl", BACKEND / "outputs" / "results.jsonl")}
 DATASETS.update({name: (BACKEND / "data" / f"{name}.jsonl", BACKEND / "outputs" / f"results_{name}.jsonl")
@@ -47,7 +48,9 @@ class Limits:
     max_word_chars: int = 100
     max_text_chars: int = 4000       # a replayed free-text request
     max_examples: int = 500          # per page
-    max_body_bytes: int = 16 * 1024  # enforced by the web layer
+    max_body_bytes: int = 16 * 1024  # enforced by the web layer, on every endpoint but the upload
+    max_upload_bytes: int = 5 * 1024 * 1024    # a test file given to `POST /api/upload`
+    max_upload_requests: int = 2000
 
 
 class RunTools:
@@ -119,7 +122,7 @@ class Run:
 
     def _evaluation(self, final_id: Optional[str]) -> Optional[Dict[str, Any]]:
         """Score a replayed dev request with the kit's own scorer; None for free text."""
-        if self.example is None:
+        if self.example is None or not self.example.get("target"):
             return None
         import evaluate
         commits = [(self.commit["seq"], self.commit["product_id"])] if self.commit else []
@@ -148,6 +151,7 @@ class StreamService:
         self._examples: Dict[str, Dict[str, Any]] = {}
         self._example_sets: Dict[str, List[str]] = {}
         self._baseline: Dict[str, Dict[str, Any]] = {}
+        self._upload: Optional[Dict[str, Any]] = None       # {"name", "ids", "results", "baseline"}
 
     # -- teaching ---------------------------------------------------------------------------
 
@@ -281,7 +285,61 @@ class StreamService:
 
     # -- examples and results ---------------------------------------------------------------
 
+    def upload(self, name: str, data: str) -> Dict[str, Any]:
+        """Keep a test file in memory as the set `upload`: dev.jsonl format (one JSON object per line, or a JSON
+        array) with `words` or `text`, and for scoring `target` (a catalogue product id); `id`, `filters`,
+        `earliest` and `tags` are used when present. Replaces the previous upload. Returns what was kept."""
+        if len(data.encode("utf-8")) > self.limits.max_upload_bytes:
+            raise ServiceError(413, "body_too_large", f"a file is limited to {self.limits.max_upload_bytes // 1024 // 1024} MB")
+        try:
+            whole = json.loads(data)
+            items = whole if isinstance(whole, list) else None
+        except ValueError:
+            items = None
+        if items is None:
+            items = []
+            for number, line in enumerate(data.splitlines(), start=1):
+                if line.strip():
+                    try:
+                        items.append(json.loads(line))
+                    except ValueError:
+                        items.append(line.strip())            # a plain-text line: a request with no answer
+        if len(items) > self.limits.max_upload_requests:
+            raise ServiceError(413, "too_many_requests", f"a file is limited to {self.limits.max_upload_requests} requests")
+        for old in (self._upload or {}).get("ids", []):
+            self._examples.pop(old, None)
+        rows, skipped, seen = [], [], set()
+        for number, item in enumerate(items, start=1):
+            obj = item if isinstance(item, dict) else {"text": str(item)}
+            words = obj.get("words") if isinstance(obj.get("words"), list) else str(obj.get("text") or "").split()
+            if not words or not all(isinstance(w, str) and w for w in words):
+                skipped.append({"line": number, "reason": "no words or text"})
+                continue
+            if len(words) > self.limits.max_words or any(len(w) > self.limits.max_word_chars for w in words):
+                skipped.append({"line": number, "reason": "too long"})
+                continue
+            raw_id = str(obj.get("id") or f"row-{number}")
+            key = f"upload:{raw_id}" if f"upload:{raw_id}" not in seen else f"upload:{raw_id}#{number}"
+            seen.add(key)
+            target = obj.get("target") if self.directory.get(obj.get("target")) else None
+            tags = [t for t in obj.get("tags", []) if isinstance(t, str)] if isinstance(obj.get("tags", []), list) else []
+            rows.append({"id": key, "text": str(obj.get("text") or " ".join(words)), "words": [str(w) for w in words],
+                         "filters": obj.get("filters") if isinstance(obj.get("filters"), dict) else None,
+                         "target": target, "earliest": obj.get("earliest") if isinstance(obj.get("earliest"), int) else None,
+                         "tags": tags, "set": UPLOAD_SET})
+        if not rows:
+            raise ServiceError(400, "bad_upload", "no request with words or text was found in the file")
+        for row in rows:
+            self._examples[row["id"]] = row
+        self._upload = {"name": str(name)[:100], "ids": [r["id"] for r in rows]}
+        return {"set": UPLOAD_SET, "name": self._upload["name"], "requests": len(rows),
+                "scorable": sum(1 for r in rows if r["target"]), "skipped": skipped[:20]}
+
     def _load_set(self, name: str) -> List[str]:
+        if name == UPLOAD_SET:
+            if not self._upload:
+                raise ServiceError(404, "no_upload", "no file has been uploaded yet")
+            return self._upload["ids"]
         if name not in DATASETS:
             raise ServiceError(404, "unknown_set", f"set must be one of {list(DATASETS)}")
         if name not in self._example_sets:
@@ -326,27 +384,47 @@ class StreamService:
     def results(self, set_name: str) -> Dict[str, Any]:
         """The committed results of the final agent on a dataset, summarised with the kit's scorer."""
         import evaluate
-        self._load_set(set_name)
+        ids = self._load_set(set_name)
+        if set_name == UPLOAD_SET:
+            return self._upload_results(ids)
         path = DATASETS[set_name][1]
         if not Path(path).exists():
             raise ServiceError(404, "no_results",
                                "run `python scripts/report.py` to create the results")
         with open(path, encoding="utf-8") as fh:
             results = [json.loads(line) for line in fh if line.strip()]
+        if set_name not in self._baseline:
+            requests = [self._examples[i] for i in self._example_sets[set_name]]
+            self._baseline[set_name] = evaluate.summarise(
+                evaluate.run(evaluate.BaselineAgent, requests)[0])
+        return self._results_payload(set_name, results, self._baseline[set_name])
+
+    def _upload_results(self, ids: List[str]) -> Dict[str, Any]:
+        """Run the submitted agent over the uploaded requests that have a known `target`, with the kit's scorer."""
+        import evaluate
+        if "results" not in self._upload:
+            requests = [self._examples[i] for i in ids if self._examples[i]["target"]]
+            if not requests:
+                raise ServiceError(400, "nothing_to_score", "no request in the file has a `target` the catalogue knows")
+            results = evaluate.run(evaluate.load_agent(str(BACKEND / "agent.py")), requests)[0]
+            self._upload["results"] = results
+            self._upload["baseline"] = evaluate.summarise(evaluate.run(evaluate.BaselineAgent, requests)[0])
+        return self._results_payload(UPLOAD_SET, self._upload["results"], self._upload["baseline"])
+
+    @staticmethod
+    def _results_payload(set_name: str, results: List[Dict[str, Any]], baseline: Dict[str, Any]) -> Dict[str, Any]:
+        import evaluate
         tags = sorted({t for r in results for t in r["tags"]}) + ["plain"]
         by_tag = {}
         for tag in tags:
             rows = [r for r in results if tag in r["tags"] or (tag == "plain" and not r["tags"])]
             if rows:
                 by_tag[tag] = evaluate.summarise(rows)
-        if set_name not in self._baseline:
-            requests = [self._examples[i] for i in self._example_sets[set_name]]
-            self._baseline[set_name] = evaluate.summarise(
-                evaluate.run(evaluate.BaselineAgent, requests)[0])
         return {"set": set_name, "summary": evaluate.summarise(results), "by_tag": by_tag,
-                "baseline": self._baseline[set_name],
+                "baseline": baseline,
                 "requests": [{"id": r["id"], "tags": r["tags"], "words": r["words"],
                               "correct": r["correct"], "final": r["final"], "target": r["target"],
                               "commits": r["commits"], "wrong_commits": r["wrong_commits"],
                               "early_words": r["early_words"], "score": r["score"]}
                              for r in results]}
+

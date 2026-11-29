@@ -65,7 +65,7 @@ def _supplied_key(headers, query) -> Optional[str]:
 def create_app(service: Optional[StreamService] = None, settings: Settings = Settings()) -> FastAPI:
     service = service or StreamService()
     app = FastAPI(title="Anticipatory commerce stream interface", version=str(VERSION),
-                  max_body_size=service.limits.max_body_bytes,
+                  max_body_size=max(service.limits.max_body_bytes, service.limits.max_upload_bytes),
                   description="Feed a shopping request to the agent one word at a time and watch "
                               "its trace. Contract: docs/stream-contract.md.")
 
@@ -102,6 +102,9 @@ def create_app(service: Optional[StreamService] = None, settings: Settings = Set
 
     @app.middleware("http")
     async def headers(request: Request, call_next):
+        # the framework limit is the upload's; every other endpoint keeps the small one
+        if request.url.path != "/api/upload" and int(request.headers.get("content-length") or 0) > service.limits.max_body_bytes:
+            return fail(413, "body_too_large", f"a body is limited to {service.limits.max_body_bytes // 1024} KB")
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         if request.url.path.startswith("/api/"):
@@ -156,6 +159,11 @@ def create_app(service: Optional[StreamService] = None, settings: Settings = Set
         """Validate and compute before streaming starts, so a bad request is a plain JSON error."""
         return list(service.replay(text=text, example=example, agent=agent,
                                    max_wasted_searches=max_wasted_searches))
+
+    @api.post("/upload", response_model=models.UploadResult, tags=["examples"],
+              summary="Keep a test file (dev.jsonl format) so it can be listed, replayed and scored")
+    def upload(body: models.UploadRequest):
+        return service.upload(body.name, body.data)
 
     @api.get("/replay", response_class=EventSourceResponse, tags=["replay"],
              summary="Stream a whole request, paced, as server-sent events")

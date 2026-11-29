@@ -280,6 +280,19 @@ class VoiceTest(ServerTestCase):
         self.assertEqual((error["type"], error["error"]["code"]), ("error", "voice_unavailable"))
 
 
+class UploadHttpTest(ServerTestCase):
+    def test_a_big_file_goes_to_upload_but_other_endpoints_keep_the_small_limit(self):
+        data = (Path(__file__).resolve().parents[1] / "dev.jsonl").read_text(encoding="utf-8")
+        self.assertGreater(len(data), 16 * 1024)
+        response = self.client.post("/api/upload", json={"name": "dev.jsonl", "data": data})
+        self.assertEqual((response.status_code, response.json()["requests"], response.json()["scorable"]), (200, 300, 300))
+        results = self.client.get("/api/results/upload").json()
+        self.assertEqual(results["summary"]["requests"], 300)
+        response = self.client.post("/api/step", content=b'{"words": ["' + b"a" * 20000 + b'"]}',
+                                    headers={"content-type": "application/json"})
+        self.assertEqual(response.status_code, 413)
+
+
 class ReplayStreamTest(ServerTestCase):
     def sse(self, **params):
         with httpx.Client(base_url=self.live.url, timeout=30) as client:

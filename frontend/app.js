@@ -317,36 +317,39 @@ function replay() {
 }
 $("delay").addEventListener("input", () => { $("delaynum").textContent = $("delay").value + " ms"; });
 
-let uploaded = [];                                              // requests from a file the user chose: [{id: "", text}]
 async function loadExamples() {
-  const set = $("sampleset").value, fromFile = set.startsWith("file:"), box = $("samples");
+  const set = $("sampleset").value, box = $("samples");
   try {
-    const items = fromFile ? uploaded : (await (await fetch(url("/api/examples", {set, limit: 300}))).json()).items;
-    box.innerHTML = (fromFile ? `<div class="fromfile">${uploaded.length} requests from your file. Replayed as typed text: no score, the file's answers stay in your browser.</div>` : "") +
-      items.map(i => `<button class="item" data-id="${esc(i.id || "")}" data-text="${esc(i.text)}"><span><b>${esc(i.text)}</b></span></button>`).join("");
+    const page = await (await fetch(url("/api/examples", {set, limit: 300}))).json();
+    if (!page.items) throw new Error(page.error ? page.error.message : "no list");
+    box.innerHTML = (set === "upload" ? `<div class="fromfile">${page.total} requests from your file. Ones with a target are scored.</div>` : "") +
+      page.items.map(i => `<button class="item" data-id="${esc(i.id)}" data-text="${esc(i.text)}"><span><b>${esc(i.text)}</b></span></button>`).join("");
     box.querySelectorAll(".item").forEach(it => it.addEventListener("click", () => {
       reset(); $("example").value = it.dataset.id; sampleText = $("text").value = it.dataset.text; closePops(); updateAction(); $("text").focus();
     }));
   } catch (_) { box.textContent = "Could not load the requests (is the server running?)."; }
 }
-// A file the organisers may hand over: dev.jsonl style (one JSON object per line with `text` or `words`), a JSON
-// array of those, or plain text with one request per line.
-function parseRequests(body) {
-  const asText = o => typeof o === "string" ? o : (o && typeof o === "object" ? (o.text || (Array.isArray(o.words) ? o.words.join(" ") : "")) : "");
-  let list;
-  try { const whole = JSON.parse(body); list = Array.isArray(whole) ? whole : null; } catch (_) { list = null; }
-  if (!list) list = body.split(/\r?\n/).filter(l => l.trim()).map(l => { try { return JSON.parse(l); } catch (_) { return l.trim(); } });
-  return list.map(asText).map(t => t.trim()).filter(Boolean).slice(0, 2000).map(text => ({id: "", text}));
-}
+// A test file such as the organisers may hand over (dev.jsonl format: one JSON object per line with words or text and,
+// to be scored, target; or a JSON array of those; or plain text, one request per line). The server keeps it in memory
+// as the set "upload", so it is listed, replayed and scored like the built-in sets, with the kit's own scorer.
 $("upload").addEventListener("click", () => $("uploadfile").click());
 $("uploadfile").addEventListener("change", async () => {
   const file = $("uploadfile").files[0]; if (!file) return;
-  if (file.size > 5e6) { say("That file is over 5 MB."); return; }
-  uploaded = parseRequests(await file.text());
-  if (!uploaded.length) { say("No requests found in that file."); return; }
-  const old = document.querySelector('#sampleset option[value^="file:"]'); if (old) old.remove();
-  const opt = document.createElement("option"); opt.value = "file:" + file.name; opt.textContent = "your file: " + file.name;
-  $("sampleset").appendChild(opt); $("sampleset").value = opt.value; $("uploadfile").value = ""; loadExamples();
+  if (file.size > 5 * 1024 * 1024) { say("That file is over 5 MB."); return; }
+  say("Uploading " + file.name + "...");
+  try {
+    const r = await fetch(url("/api/upload"), {method: "POST", headers: {"Content-Type": "application/json"},
+                                               body: JSON.stringify({name: file.name, data: await file.text()})});
+    const body = await r.json();
+    if (!r.ok) { say(body.error ? body.error.message : "The server refused the file."); return; }
+    for (const sel of [$("sampleset"), $("set")]) {
+      let opt = sel.querySelector('option[value="upload"]');
+      if (!opt) { opt = document.createElement("option"); opt.value = "upload"; sel.appendChild(opt); }
+      opt.textContent = "your file: " + body.name; sel.value = "upload";
+    }
+    $("uploadfile").value = ""; await loadExamples();
+    say(`${body.requests} requests kept, ${body.scorable} with a target (scored).` + (body.skipped.length ? ` ${body.skipped.length} lines had no words.` : "") + " Open Results to score the whole file.");
+  } catch (_) { say("Could not upload (is the server running?)."); }
 });
 $("sampleset").addEventListener("change", loadExamples);
 
@@ -355,6 +358,7 @@ async function loadResults() {
   const box = $("results");
   try {
     const r = await (await fetch(url("/api/results/" + $("set").value))).json(), s = r.summary, b = r.baseline;
+    if (!s) { box.textContent = r.error ? r.error.message : "No results for this set."; return; }
     const row = (name, x, y) => `<tr><td>${name}</td><td>${x}</td><td>${y}</td></tr>`;
     box.innerHTML = `<table><tr><th></th><th>our agent</th><th>kit baseline</th></tr>
       ${row("requests", s.requests, b.requests)}${row("score", "<b>" + s.score.toFixed(1) + "</b>", b.score.toFixed(1))}

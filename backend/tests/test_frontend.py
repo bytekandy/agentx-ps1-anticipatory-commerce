@@ -59,7 +59,7 @@ class SamplesPopupTest(unittest.TestCase):
         for name in ("dev", "dev_extra", "dev_extra_brutal", "dev_hinglish", "dev_hinglish_brutal"):
             self.assertIn(f"<option>{name}</option>", HTML)
         self.assertIn('id="uploadfile"', HTML)
-        self.assertIn("parseRequests", JS)
+        self.assertIn("/api/upload", JS)
 
     def test_a_second_click_on_the_mic_pauses_without_answering(self):
         self.assertIn("Paused.", JS)

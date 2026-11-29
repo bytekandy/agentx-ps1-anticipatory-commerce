@@ -127,6 +127,21 @@ class RunRequest(BaseModel):
                     "searches, plus any the final check needs to relax a failing search.")
 
 
+class UploadRequest(BaseModel):
+    """A test file to keep for this server run: `data` is the file's text."""
+    name: str = Field(description="The file name, shown back to the person")
+    data: str = Field(description="dev.jsonl format: one JSON object per line (or a JSON array) with `words` or "
+                                   "`text`, and `target` (a product id) to be scored; `id`, `filters`, `earliest`, `tags` optional")
+
+
+class UploadResult(BaseModel):
+    set: Literal["upload"]
+    name: str
+    requests: int
+    scorable: int = Field(description="Requests with a `target` the catalogue knows: only these are scored")
+    skipped: List[Dict[str, Any]] = Field(description="Up to 20 lines that had no words, with the reason")
+
+
 class FeedbackRequest(BaseModel):
     """The shopper accepted this product for this request."""
     words: List[str]
@@ -185,7 +200,7 @@ class ExampleDetail(BaseModel):
     words: List[str]
     tags: List[str]
     gold_filters: Optional[Dict[str, Any]] = None
-    target: str
+    target: Optional[str] = None
     target_product: Optional[Product] = None
     earliest: Optional[int] = None
 

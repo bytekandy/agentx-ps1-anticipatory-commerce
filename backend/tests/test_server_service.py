@@ -263,5 +263,47 @@ class SearchLimitServiceTest(ServiceTestCase):
             self.assertEqual(caught.exception.code, "bad_search_limit")
 
 
+class UploadTest(ServiceTestCase):
+    """A test file given to the server is listed, replayed and scored like the built-in sets."""
+
+    DEV = (BACKEND / "dev.jsonl").read_text(encoding="utf-8")
+
+    def test_the_whole_dev_file_scores_exactly_as_the_committed_results(self):
+        kept = self.service.upload("dev.jsonl", self.DEV)
+        self.assertEqual((kept["requests"], kept["scorable"], kept["skipped"]), (300, 300, []))
+        result = self.service.results("upload")
+        self.assertAlmostEqual(result["summary"]["score"], committed_dev_score(), delta=0.05)
+        self.assertEqual(result["summary"]["wrong_commits"], 0)
+
+    def test_a_request_from_the_file_is_listed_and_replayed_with_its_score(self):
+        self.service.upload("dev.jsonl", self.DEV)
+        first = self.service.examples("upload", limit=1)["items"][0]
+        self.assertEqual(first["id"], "upload:dev-0001")
+        evaluation = list(self.service.replay(example="upload:dev-0006"))[-1]["evaluation"]
+        self.assertTrue(evaluation["correct"])
+        self.assertAlmostEqual(evaluation["score"], 0.5)
+
+    def test_a_json_array_and_plain_text_are_accepted_and_text_alone_cannot_be_scored(self):
+        row = json.loads(self.DEV.splitlines()[0])
+        kept = self.service.upload("a.json", json.dumps([row, {"text": "black cap"}, "navy hoodie size M"]))
+        self.assertEqual((kept["requests"], kept["scorable"]), (3, 1))
+        kept = self.service.upload("b.txt", "black cap\nnavy hoodie size M")
+        self.assertEqual((kept["requests"], kept["scorable"]), (2, 0))
+        self.assertError(400, "nothing_to_score", self.service.results, "upload")
+        events = list(self.service.replay(example=self.service.examples("upload")["items"][0]["id"]))
+        self.assertIsNone(events[-1]["evaluation"])
+
+    def test_bad_files_are_refused_and_the_old_upload_is_replaced(self):
+        self.assertError(400, "bad_upload", self.service.upload, "empty", "")
+        self.assertError(400, "bad_upload", self.service.upload, "no words", '{"id": "x"}')
+        self.assertError(413, "too_many_requests", self.service.upload, "big", "black cap\n" * 2001)
+        self.service.upload("one", "black cap")
+        self.service.upload("two", "navy hoodie\nred cap")
+        self.assertEqual(self.service.examples("upload")["total"], 2)
+
+    def test_no_file_no_set(self):
+        self.assertError(404, "no_upload", StreamService().examples, "upload")
+
+
 if __name__ == "__main__":
     unittest.main()
