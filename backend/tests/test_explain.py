@@ -69,5 +69,28 @@ class TraceNotesTest(unittest.TestCase):
         self.assertEqual(agent.trace[0].to_dict()["notes"][0]["verdict"], "understood")
 
 
+class UnmatchedTest(unittest.TestCase):
+    """What the answer gives up when nothing in the shop fits every filter."""
+
+    PRODUCT = {"category": "shirts", "colour": "black", "size": "XS", "brand": "Loomsy", "price": 1599}
+
+    def test_a_filter_the_answer_does_not_have_is_named(self):
+        from anticipatory.explain import unmatched
+        asked = {"category": "shirts", "colour": "blue", "size": "XS", "brand": "Loomsy", "max_price": 2000}
+        self.assertEqual(unmatched(asked, self.PRODUCT), ["colour: asked blue, the answer is black"])
+
+    def test_a_budget_the_answer_goes_over_is_named_and_a_perfect_answer_is_clean(self):
+        from anticipatory.explain import unmatched
+        self.assertEqual(unmatched({"max_price": 1000}, self.PRODUCT),
+                         ["budget: asked up to Rs. 1000, the answer costs Rs. 1599"])
+        self.assertEqual(unmatched({"category": "Shirts", "colour": None, "max_price": 2000}, self.PRODUCT), [])
+        self.assertEqual(unmatched({"colour": "blue"}, None), [])
+
+    def test_the_final_event_carries_it(self):
+        from server.service import StreamService
+        final = StreamService().run("black Pacevo sneakers size 9 under 100".split())[-1]
+        self.assertTrue(any(line.startswith("budget") for line in final["not_matched"]), final["not_matched"])
+
+
 if __name__ == "__main__":
     unittest.main()

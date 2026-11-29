@@ -22,9 +22,9 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Sequence
 
 from anticipatory.agent import AnticipatoryAgent
-from anticipatory.config import with_search_limit
+from anticipatory.config import DEFAULT_CONFIG, Config, with_search_limit
+from anticipatory.explain import unmatched
 from anticipatory.policy import ToolsCatalog
-from anticipatory.config import DEFAULT_CONFIG, Config
 from anticipatory.learned import LearnedStore, learn_from_request
 from anticipatory.lexicon import Lexicon
 from anticipatory.policy import break_even_risk
@@ -116,9 +116,11 @@ class Run:
         final_id = self.agent.finish()
         self.finished = True
         snapshot = self.agent.state.snapshot
-        return final_event(len(self.words), final_id, self.service.directory.get(final_id),
+        product = self.service.directory.get(final_id)
+        return final_event(len(self.words), final_id, product,
                            snapshot.filters, [u.label() for u in snapshot.unresolved],
-                           self._commit_view(), self.tools.searches, self._evaluation(final_id))
+                           self._commit_view(), self.tools.searches, self._evaluation(final_id),
+                           unmatched(snapshot.filters, product))
 
     def _evaluation(self, final_id: Optional[str]) -> Optional[Dict[str, Any]]:
         """Score a replayed dev request with the kit's own scorer; None for free text."""

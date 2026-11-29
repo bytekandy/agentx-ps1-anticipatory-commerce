@@ -99,6 +99,8 @@ class FinalEvent(BaseModel):
     commit: Optional[Commit] = None
     searches: int
     evaluation: Optional[Evaluation] = None
+    not_matched: List[str] = Field(description="What was asked for that the answer does not have (a filter the search "
+                                               "had to give up), e.g. [\"colour: asked blue, the answer is black\"]")
 
 
 class DoneEvent(BaseModel):

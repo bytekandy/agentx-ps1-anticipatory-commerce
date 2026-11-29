@@ -18,7 +18,7 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 import evaluate  # noqa: E402  (the kit's scorer: its Tools object counts searches)
-from anticipatory.explain import explain_words  # noqa: E402
+from anticipatory.explain import explain_words, unmatched  # noqa: E402
 from anticipatory.lexicon import load_rows  # noqa: E402
 
 AGENTS = {"hybrid": "agent", "heuristic": "agent_heuristic", "learned": "agent_learned"}
@@ -105,6 +105,10 @@ class Asker:
         missing = [n.detail.split(" (")[0] for n in self.notes if n.verdict == "not in the shop"]
         if missing:
             self.out(f"Note: the shop has nothing for {'; '.join(missing)}, so the answer below leaves it out.")
+        answer = self.rows.get(final)
+        gave_up = unmatched(self.bot.state.snapshot.filters, answer)
+        if gave_up:
+            self.out("Note: nothing in the shop fits everything asked, so the answer gives up: " + "; ".join(gave_up) + ".")
         self.out("Final answer: " + (describe(self.rows[final]) if final in self.rows else "no product matched"))
         limit = "" if self.max_wasted_searches is None else f" (limit: {self.max_wasted_searches} wasted)"
         self.out(f"Searches used: {self.tools.searches}{limit}")

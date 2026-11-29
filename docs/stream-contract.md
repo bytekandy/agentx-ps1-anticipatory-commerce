@@ -208,11 +208,11 @@ The commit word of the same request:
  "product": {"...": "as above"},
  "filters": {"category": "sneakers", "colour": "beige", "size": "10", "brand": "Loomsy", "max_price": 3000},
  "unresolved": [], "commit": {"seq": 8, "product_id": "P0081", "product": {"...": "as above"}},
- "searches": 1, "evaluation": null}
+ "searches": 1, "evaluation": null, "not_matched": []}
 ```
 `final_product_id` / `product` are the answer after the whole request was re-read (they can be
 `null` if nothing matched). `commit` is the early commit, or `null` if the agent never committed.
-`evaluation` is `null` for free text. For a replayed dev example it holds the kit's own scoring:
+`not_matched` lists what was asked for that the answer does not have, because nothing in the shop fits every filter and the search gave one up (for example `["colour: asked blue, the answer is black"]`); it is empty when the answer fits everything. `evaluation` is `null` for free text. For a replayed dev example it holds the kit's own scoring:
 ```json
 {"target": "P0982", "target_product": {"...": "..."}, "correct": true, "wrong_commits": 0,
  "early_words": 2, "early_share": 0.1667, "oracle_share": 0.25, "searches": 1, "score": 0.5,

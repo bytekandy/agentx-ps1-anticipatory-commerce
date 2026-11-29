@@ -90,10 +90,11 @@ def word_event(record: TraceRecord, commit: Optional[Dict[str, Any]],
 
 def final_event(words: int, final_id: Optional[str], product: Optional[Dict[str, Any]],
                 filters: Dict[str, Any], unresolved: List[str], commit: Optional[Dict[str, Any]],
-                searches: int, evaluation: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                searches: int, evaluation: Optional[Dict[str, Any]] = None,
+                not_matched: Optional[List[str]] = None) -> Dict[str, Any]:
     return {"type": "final", "version": VERSION, "words": words, "final_product_id": final_id,
             "product": product, "filters": filters, "unresolved": unresolved, "commit": commit,
-            "searches": searches, "evaluation": evaluation}
+            "searches": searches, "evaluation": evaluation, "not_matched": not_matched or []}
 
 
 def error_body(code: str, message: str) -> Dict[str, Any]:

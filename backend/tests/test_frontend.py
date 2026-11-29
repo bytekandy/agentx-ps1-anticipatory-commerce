@@ -61,6 +61,13 @@ class SamplesPopupTest(unittest.TestCase):
         self.assertIn('id="uploadfile"', HTML)
         self.assertIn("/api/upload", JS)
 
+    def test_both_dialogs_share_one_style(self):
+        for dialog, button in (("catdlg", "closecat"), ("resultsdlg", "closedlg")):
+            self.assertRegex(HTML, rf'<dialog id="{dialog}" class="dlg">')
+            self.assertRegex(HTML, rf'<button id="{button}" class="dlgclose"')
+        self.assertNotIn("#closedlg{", CSS)
+        self.assertNotIn("#catdlg{", CSS)
+
     def test_the_catalogue_browser_is_in_the_page(self):
         self.assertIn('id="catbtn"', HTML)
         self.assertIn('id="catq"', HTML)

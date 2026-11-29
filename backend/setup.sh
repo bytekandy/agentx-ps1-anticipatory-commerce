@@ -75,7 +75,7 @@ if "$voice"; then
         || die "the speech model did not download (see the output above)"
 fi
 
-echo "Setup complete"
+[ -n "${SETUP_QUIET:-}" ] || echo "Setup complete"
 if "$setup_only"; then exit 0; fi
 
 # The ${array[@]+...} form keeps an empty array legal under `set -u` on macOS's bash 3.2.

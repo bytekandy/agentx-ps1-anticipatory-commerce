@@ -47,13 +47,13 @@ Measured on the dev set, on the machine that generated this file (timings vary a
 |  |  |
 |---|---|
 | language model calls per request | 0 (rules, a 22-weight logistic regression, a word list) |
-| per-word latency, mean / median / p95 / p99 / max | 0.109 / 0.099 / 0.181 / 0.480 / 0.573 ms |
-| CPU per request (the whole request, including searches) | 2.34 ms |
+| per-word latency, mean / median / p95 / p99 / max | 0.176 / 0.164 / 0.326 / 0.585 / 0.876 ms |
+| CPU per request (the whole request, including searches) | 3.22 ms |
 | cold start (fresh interpreter to a ready agent: imports, vocabulary, word list, model; median of 3) | 165 ms |
 | memory (process peak, with all agents and data loaded) | 58 MB |
 | searches per request | 1.12 |
-| extrapolated: one million requests on one core | 0.6 CPU-hours, no per-request API cost |
-| size on disk: code / word list / risk model | 161 KB / 912 KB / 0.8 KB |
+| extrapolated: one million requests on one core | 0.9 CPU-hours, no per-request API cost |
+| size on disk: code / word list / risk model | 173 KB / 912 KB / 0.8 KB |
 | dependencies | Python 3.14, standard library only |
 
 ## dev_extra

@@ -93,7 +93,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
-./backend/setup.sh --api-only --port "$backend_port" ${server_args[@]+"${server_args[@]}"} & pids+=($!)
+SETUP_QUIET=1 ./backend/setup.sh --api-only --port "$backend_port" ${server_args[@]+"${server_args[@]}"} & pids+=($!)
 for _ in $(seq 1 60); do
     up "$api/api/health" && break
     kill -0 "${pids[0]}" 2>/dev/null || die "the backend stopped while starting (see the output above)"

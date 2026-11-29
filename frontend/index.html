@@ -86,16 +86,16 @@
   </footer>
 </main>
 
-<dialog id="catdlg">
-  <div class="dlghead"><h2>Catalogue</h2><button id="closecat" aria-label="Close">Esc</button></div>
+<dialog id="catdlg" class="dlg">
+  <div class="dlghead"><h2>Catalogue</h2><button id="closecat" class="dlgclose" aria-label="Close">Esc</button></div>
   <input id="catq" type="search" placeholder="Type to search the shop: snea black, Loomsy navy, watch, headphones 2999..." autocomplete="off" aria-label="Search the catalogue">
   <p id="catcount" class="recap"></p>
   <div id="cattable" class="cattable"></div>
   <button id="catmore" class="accept" type="button" hidden>Show more</button>
 </dialog>
 
-<dialog id="resultsdlg">
-  <div class="dlghead"><h2>Results</h2><button id="closedlg" aria-label="Close">Esc</button></div>
+<dialog id="resultsdlg" class="dlg">
+  <div class="dlghead"><h2>Results</h2><button id="closedlg" class="dlgclose" aria-label="Close">Esc</button></div>
   <select id="set"><option>dev</option><option>dev_extra</option><option>dev_extra_brutal</option><option>dev_hinglish</option><option>dev_hinglish_brutal</option></select>
   <div id="results"></div>
 </dialog>

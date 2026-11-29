@@ -15,7 +15,7 @@ same words once more, with the same functions, and turns the findings into one `
 Nothing here changes what the agent does; it only explains it.
 """
 from dataclasses import dataclass
-from typing import List, Optional, Sequence
+from typing import List, Mapping, Optional, Sequence
 
 from .config import Config, DEFAULT_CONFIG
 from .correction import correct_words
@@ -93,6 +93,23 @@ def explain_words(tokens: Sequence[Token], snapshot: Snapshot, lexicon: Lexicon,
         else:
             notes.append(WordNote(token.raw, "ignored", "names no filter"))
     return notes
+
+
+def unmatched(filters: Mapping[str, object], product: Optional[Mapping[str, object]]) -> List[str]:
+    """What was asked for that the answer does not have, one phrase each: the search relaxes a filter when nothing
+    in the shop fits all of them, and the shopper should be told which one was given up."""
+    if not product:
+        return []
+    out = []
+    for slot in ("category", "colour", "brand", "size"):
+        asked, got = filters.get(slot), product.get(slot)
+        if asked is not None and str(asked).lower() != str(got or "").lower():
+            out.append(f"{slot}: asked {asked}, the answer is {got or 'not sized'}")
+    if filters.get("max_price") is not None and int(product["price"]) > int(filters["max_price"]):
+        out.append(f"budget: asked up to Rs. {filters['max_price']}, the answer costs Rs. {product['price']}")
+    if filters.get("min_price") is not None and int(product["price"]) < int(filters["min_price"]):
+        out.append(f"price: asked at least Rs. {filters['min_price']}, the answer costs Rs. {product['price']}")
+    return out
 
 
 def waiting_for(snapshot: Snapshot) -> Optional[str]:
