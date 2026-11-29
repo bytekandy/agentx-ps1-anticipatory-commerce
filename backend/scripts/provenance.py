@@ -5,14 +5,14 @@
     python scripts/provenance.py --ablate --out outputs/provenance.md
 
 Provenance: for every group of hand-written words (synonym tables, cue and word sets) it counts
-the entries and how many of them occur in the text of each test set (the five test sets). An entry that occurs in no set is a guess about the hidden set; an entry that occurs
-only in dev_blind or dev_brutal was written after those sets were read, so it is fitted to them.
+the entries and how many of them occur in the text of each test set (the five test sets). An entry that
+occurs in no set is a guess about the hidden set; an entry that occurs in only one set may be fitted to it.
 
 Ablation: for each group, switch it off (the tables are module-level, so the script empties them
 before the agent is built), score each test set, and print the change
 in score, accuracy and wrong early commits against the full agent. A group whose removal changes
-nothing on any set is dead weight; a group that matters only on dev_blind or dev_brutal is fitted
-to them. This is an offline analysis: the agent itself never reads a test file.
+nothing on any set is dead weight; a group that matters on only one set may be fitted
+to it. This is an offline analysis: the agent itself never reads a test file.
 """
 import argparse
 import json
