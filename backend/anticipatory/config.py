@@ -8,6 +8,14 @@ from dataclasses import dataclass, field
 from typing import Optional, Tuple
 
 
+COMMON_NAME_RANK = 2000
+"""English frequency rank (60,000-word list) below which a word is an ordinary word, not a name: days and
+months (friday 914, december 384) are under it, brand names are over it (nike 5380, adidas 7266, puma 12123).
+One number for both uses: the spelling of a misspelt brand (`SpellingConfig.brand_min_english_rank`) and
+the unknown-name detector (`UnknownConfig.name_min_rank`). Re-checked on all six test sets: any value from
+500 to 8000 changes no score (Stage 20), so it cannot be fitted to them."""
+
+
 @dataclass(frozen=True)
 class VocabConfig:
     """Vocabulary and number reading (Stage 2)."""
@@ -16,6 +24,9 @@ class VocabConfig:
     confidence_exact: float = 0.95      # a word taken straight from the catalogue
     confidence_variant: float = 0.90    # plural, hyphen or spacing variant of such a word
     confidence_synonym: float = 0.85    # a synonym we listed ("slides" for sandals)
+    confidence_generated: float = 0.75  # a synonym taken from WordNet, not listed by hand
+    confidence_translated: float = 0.70 # a word read through its English meaning (translate.py)
+    confidence_translated_firm: float = 0.80  # the same, when the word has only one usable meaning
     confidence_fuzzy: float = 0.60      # a word that had to be spell-corrected (Stage 7)
     confidence_learned: float = 0.60    # a word taught by earlier requests (learned_lexicon.json)
     learned_min_count: int = 2          # evidence needed before a learned word is used
@@ -103,7 +114,10 @@ class PolicyConfig:
 
     # The commit rule is an expected-value comparison built from the score formula: a commit is
     # worth it when P(wrong) is below `break_even_risk(words_saved)`. These are the formula's
-    # numbers: 0.6 points for a whole request of earliness, 13.3 words on average, and the
+    # numbers: 0.6 points for a whole request of earliness, 13.3 words on average (dev's mean; the mean over
+    # all six test sets is 11.4, and using it scores 0.1 to 0.2 higher on the real sets but doubles the wrong
+    # early commits on 6,000 synthetic requests (9 against 6, and 7 against 3): kept on purpose, a wrong
+    # commit costs 1.0), and the
     # share of earliness a wrong commit typically forfeits on top of its -1.0.
     earliness_weight: float = 0.6
     avg_request_words: float = 13.3
@@ -145,6 +159,8 @@ class SpellingConfig:
 
     # Edit costs: the channel model. Cheap edits are the common slips.
     cost_neighbour_key: float = 0.5   # pressed the key next to the right one
+    key_neighbour_distance: float = 1.3   # keys up to this far apart (in key widths) count as touching
+    key_far_distance: float = 3.3     # keys this far apart or more cost as much as any wrong letter
     cost_transposition: float = 0.6   # two letters swapped
     cost_doubled: float = 0.6         # a doubled letter typed once or three times
     cost_indel: float = 1.0           # any other letter added or left out
@@ -170,7 +186,7 @@ class SpellingConfig:
     brand_mode: bool = True
     brand_min_length: int = 6
     brand_extra_cost: float = 1.0
-    brand_min_english_rank: int = 2000   # "Strong", "Looking" are words, never misspelt brands
+    brand_min_english_rank: int = COMMON_NAME_RANK   # "Strong", "Looking" are words, never misspelt brands
 
 
 @dataclass(frozen=True)
@@ -181,16 +197,11 @@ class UnknownConfig:
     min_length: int = 3                # shorter words are never flagged ("uk", "xl", "rs")
     stopword_rank: int = 300           # words among the 300 most common English words are function words
 
-    # Structure words, as the cue sets in the lexicon are. A word after a brand cue that nothing
-    # explains and that looks like a name is an unknown brand.
-    brand_cues: Tuple[str, ...] = ("from", "by", "brand", "only")
-    brand_postfix: Tuple[str, ...] = ("brand", "ka", "ki", "ke", "wala", "wali")
-    # A capitalised word after these is a day, an event or a place, not a brand ("for Diwali").
-    not_a_name_after: Tuple[str, ...] = ("for", "on", "this", "next", "at", "till", "until",
-                                         "before", "after", "every", "each", "during")
+    # The word lists that tell a name from a word (BRAND_INTRODUCERS, BRAND_FOLLOWERS and
+    # WORDS_BEFORE_A_NON_BRAND_NAME) are in `grammar.py` with the other closed classes.
     # A name more common than this in English text is an ordinary word (days, months, cities:
     # friday is rank 914, december 384), not a brand (nike 5380, adidas 7266, puma 12123).
-    name_min_rank: int = 2000
+    name_min_rank: int = COMMON_NAME_RANK
 
 
 @dataclass(frozen=True)

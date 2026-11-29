@@ -29,41 +29,16 @@ from dataclasses import dataclass, replace
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .config import DEFAULT_CONFIG, Config
-from .lexicon import CORRECTION_WORDS, LATE_WORDS, PRICE_CUES, SIZE_CUES, Lexicon
+from .grammar import (AFTERTHOUGHT_WORDS, ANNOUNCING_CONNECTORS, ARTICLES, CORRECTION_MARKER_PHRASES,
+                      CORRECTION_MARKER_WORDS, CORRECTION_PHRASE_STARTERS, EXCLUSION_PHRASES, EXCLUSION_WORDS,
+                      FILTER_NAME_WORDS, IRRELEVANCE_NEGATIONS, IRRELEVANCE_WORDS, PRICE_CEILING_CUES,
+                      SIZE_CUES, VALUE_CONTRAST_WORDS)
+from .lexicon import Lexicon
 from .slots import SlotMention, cue_awaiting_number, read_words, size_fits_category
 from .unknown import Unresolved, find_unresolved
 from .tokens import Token, make_tokens
 
-# Two-word markers that the single-word list cannot express ("make that XXL", "make it Kudova").
-# "make sure" is not a marker, which is why "make" alone is not in `CORRECTION_WORDS`.
-MARKER_PHRASES = frozenset({("make", "that"), ("make", "it")})
-# A word that, said last, almost always opens a two-word marker: wait one word to see.
-MARKER_STARTERS = frozenset({"make"})
-# A connector said last announces another value ("...grey in", "...XXL, and", "same but"):
-# wait one word to see it. A connector that ends a clause ("in." "and,") announces nothing.
-# Words that name a slot. Said with "doesn't matter" after them, or "any" / "koi bhi" before
-# them, they clear the slot ("colour doesn't really matter", "any brand"). Said after the
-# slot's value, they announce something about it, so the state waits for a few words.
-SLOT_WORDS = {"colour": "colour", "color": "colour", "colours": "colour", "colors": "colour",
-              "rang": "colour", "brand": "brand", "company": "brand", "size": "size",
-              "budget": "max_price", "price": "max_price"}
-_NOT_WORDS = frozenset({"doesn't", "doesnt", "don't", "dont", "not", "no", "never"})
-_MATTER_WORDS = frozenset({"matter", "matters", "important"})
-SLOT_WORD_WINDOW = 4
-# Material words that may stand for a category. In the catalogue denim is the cloth of jeans,
-# shirts and jackets, so it names jeans only when the request names no other category.
-MATERIAL_CATEGORY_WORDS = frozenset({"denim"})
-
-# Words that exclude the value after them ("not a t-shirt", "except black"). "no" and "nahi"
-# are correction markers ("black, no, white"), so they are left out on purpose.
-NEGATION_WORDS = frozenset({"not", "except", "excluding", "without"})
-NEGATION_PHRASES = frozenset({("anything", "but"), ("don't", "want"), ("dont", "want")})
-_ARTICLES = frozenset({"a", "an", "the", "any"})
-
-# Words that set a new value against an earlier one ("the same but grey in 8", "so 34").
-CONTRAST_WORDS = frozenset({"but", "so", "instead", "same", "rather", "now", "lekin", "par"})
-CONNECTORS = frozenset({"in", "and", "also", "but", "plus", "or", "with", "of", "aur", "mein",
-                        "same"})
+SLOT_WORD_WINDOW = 4          # how many words after a filter's name ("colour ...") the reader waits to see
 
 # Slots in the order the evaluator expects; `min_price` is added only when it is present.
 REPORTED_SLOTS = ("category", "colour", "size", "brand", "max_price")
@@ -152,15 +127,15 @@ def find_markers(tokens: Sequence[Token]) -> List[Marker]:
     markers: List[Marker] = []
     for i, token in enumerate(tokens):
         pair = tuple(t.text for t in tokens[i:i + 2])
-        if pair in MARKER_PHRASES:
+        if pair in CORRECTION_MARKER_PHRASES:
             markers.append(Marker(i, i + 2, " ".join(pair)))
-        elif token.text in CORRECTION_WORDS and not _starts_price_cue(tokens, i):
+        elif token.text in CORRECTION_MARKER_WORDS and not _starts_price_cue(tokens, i):
             markers.append(Marker(i, i + 1, token.text))
     return markers
 
 
 def _starts_price_cue(tokens: Sequence[Token], i: int) -> bool:
-    for cue in PRICE_CUES:
+    for cue in PRICE_CEILING_CUES:
         n = len(cue)
         if n > 1 and cue[0] == tokens[i].text \
                 and tuple(t.text for t in tokens[i:i + n]) == cue:
@@ -189,7 +164,6 @@ def build_snapshot(tokens: Sequence[Token], lexicon: Lexicon, config: Config = D
         else:
             kept.append(m)
     mentions = kept
-    mentions = _material_words(tokens, mentions, guessed)
     said_category = _said_category(mentions, cfg)
     for m in mentions:
         marked = _marker_before(markers, m.start, cfg.correction_window)
@@ -197,7 +171,7 @@ def build_snapshot(tokens: Sequence[Token], lexicon: Lexicon, config: Config = D
         restated = m.via == "bare" and marked and m.slot in events
         if restated:
             confidence = max(confidence, cfg.restate_confidence)       # a restatement
-        elif (m.slot == "size" and m.via == "bare") or m.kind == "fuzzy":
+        elif (m.slot == "size" and m.via == "bare") or m.kind in ("fuzzy", "generated", "translated"):
             guessed.append(f"{m.slot}: {m.value}")
             if m.slot == "size" and said_category and lexicon.category_has_sizes(said_category) \
                     and size_fits_category(str(m.value), said_category, lexicon) \
@@ -277,47 +251,31 @@ def _marker_before(markers: Sequence[Marker], start: int, window: int) -> Option
     return best
 
 
-def _material_words(tokens: Sequence[Token], mentions: List[SlotMention],
-                    guessed: List[str]) -> List[SlotMention]:
-    """A material word that also stands for a category ("denim" for jeans) names the category
-    only when nothing else in the request does: "denim shirt", "a navy shirt ... denim is fine"
-    are shirts. Even then it is a guess, never an early commit. The plural noun ("denims") is
-    a plain synonym and is not affected."""
-    material = {id(m) for m in mentions if m.slot == "category" and m.end - m.start == 1
-                and tokens[m.start].text in MATERIAL_CATEGORY_WORDS}
-    if not material:
-        return mentions
-    if any(m.slot == "category" and id(m) not in material for m in mentions):
-        return [m for m in mentions if id(m) not in material]      # another category was said
-    guessed += [f"category: {m.value}" for m in mentions if id(m) in material]
-    return mentions
-
-
 def _negated(tokens: Sequence[Token], m: SlotMention) -> bool:
     """A negation word just before the mention ("not a t-shirt", "anything but Pacevo"), with
     no pause between. Prices are never negated: "not more than 1500" is a cue."""
     if m.slot not in ("category", "colour", "brand", "size"):
         return False
     j = m.start - 1
-    while j >= 0 and tokens[j].text in _ARTICLES and not tokens[j].clause_end:
+    while j >= 0 and tokens[j].text in ARTICLES and not tokens[j].clause_end:
         j -= 1
     if j < 0 or tokens[j].clause_end:
         return False
     pair = tuple(t.text for t in tokens[max(0, j - 1):j + 1])
-    return tokens[j].text in NEGATION_WORDS or pair in NEGATION_PHRASES
+    return tokens[j].text in EXCLUSION_WORDS or pair in EXCLUSION_PHRASES
 
 
 def _find_cancels(tokens: Sequence[Token]) -> List[Tuple[str, int]]:
     """(slot, token index) for each slot the shopper says they do not care about."""
     out = []
     for i, token in enumerate(tokens):
-        slot = SLOT_WORDS.get(token.text)
+        slot = FILTER_NAME_WORDS.get(token.text)
         if not slot:
             continue
         after = [t.text for t in tokens[i + 1:i + 1 + SLOT_WORD_WINDOW]]
         before = [t.text for t in tokens[max(0, i - 2):i]]
-        matter = next((k for k, w in enumerate(after) if w in _MATTER_WORDS), None)
-        if matter is not None and any(w in _NOT_WORDS for w in after[:matter]):
+        matter = next((k for k, w in enumerate(after) if w in IRRELEVANCE_WORDS), None)
+        if matter is not None and any(w in IRRELEVANCE_NEGATIONS for w in after[:matter]):
             out.append((slot, i))                       # "colour doesn't really matter"
         elif before[-1:] == ["any"] or before == ["koi", "bhi"]:
             out.append((slot, i))                       # "any brand", "koi bhi rang"
@@ -330,7 +288,7 @@ def _slot_word_pending(tokens: Sequence[Token], mentions: Sequence[SlotMention])
     for c in range(len(tokens) - 1, max(-1, len(tokens) - 1 - SLOT_WORD_WINDOW), -1):
         if c < len(tokens) - 1 and tokens[c].clause_end:
             return False                                  # a pause since the slot word
-        slot = SLOT_WORDS.get(tokens[c].text)
+        slot = FILTER_NAME_WORDS.get(tokens[c].text)
         if slot:
             # "M size" and "black colour" just name the value: only a slot word that comes
             # later than the slot's latest value counts.
@@ -356,11 +314,11 @@ def _may_replace(tokens: Sequence[Token], earlier: Sequence["_Event"], m: SlotMe
     last = earlier[-1].mention
     if last.via == "bare":
         return True                                     # two guesses: the later one wins
-    return any(t.text in CONTRAST_WORDS for t in tokens[last.end:m.start])
+    return any(t.text in VALUE_CONTRAST_WORDS for t in tokens[last.end:m.start])
 
 
 def _late_before(tokens: Sequence[Token], start: int, window: int) -> bool:
-    return any(t.text in LATE_WORDS for t in tokens[max(0, start - window):start])
+    return any(t.text in AFTERTHOUGHT_WORDS for t in tokens[max(0, start - window):start])
 
 
 def _fold(slot: str, events: Sequence[_Event], cfg) -> Optional[SlotBelief]:
@@ -392,8 +350,8 @@ def _something_follows(tokens: Sequence[Token], mentions: Sequence[SlotMention] 
     """
     if tokens and tokens[-1].text in SIZE_CUES and any(
             m.slot == "size" and m.end == len(tokens) - 1 for m in mentions):
-        return bool(tokens[-1].text in MARKER_STARTERS)
-    return cue_awaiting_number(tokens) or (bool(tokens) and tokens[-1].text in MARKER_STARTERS)
+        return bool(tokens[-1].text in CORRECTION_PHRASE_STARTERS)
+    return cue_awaiting_number(tokens) or (bool(tokens) and tokens[-1].text in CORRECTION_PHRASE_STARTERS)
 
 
 def _connector_pending(tokens: Sequence[Token], mentions: Sequence[SlotMention], window: int) -> bool:
@@ -402,7 +360,7 @@ def _connector_pending(tokens: Sequence[Token], mentions: Sequence[SlotMention],
     for c in range(len(tokens) - 1, max(-1, len(tokens) - 1 - window), -1):
         if tokens[c].clause_end:
             return False                                  # a pause after the connector: closed
-        if tokens[c].text in CONNECTORS:
+        if tokens[c].text in ANNOUNCING_CONNECTORS:
             return not any(m.start > c for m in mentions)
     return False
 

@@ -60,7 +60,7 @@ An example client built on the libraries above is `backend/scripts/stream_client
 ```
 python scripts/stream_client.py --live "beige Loomsy sneakers size 10 under 3000"   # WebSocket
 python scripts/stream_client.py --rest "beige Loomsy sneakers size 10 under 3000"   # stateless POSTs
-python scripts/stream_client.py --replay-example dev-0004 --delay 300               # server-sent events
+python scripts/stream_client.py --replay-example dev-0006 --delay 300               # server-sent events
 ```
 
 ## 4. Conventions
@@ -95,7 +95,7 @@ nothing.
 | `POST /api/answer` | The final answer for a finished request. Same body | `200` **final** event |
 | `POST /api/feedback` | The shopper accepted this product for this request; the agent remembers what words it could not place probably meant (`learned_lexicon.json`, read at the next start). Body: `{"words": ["black", "clogs"], "product_id": "P0001"}` | `200 {"learned": [...]}` |
 | `POST /api/run` | Every event of a whole request at once. Same body | `200 {"events": [...]}` |
-| `GET /api/replay?text=...` or `?example=dev-0004` | Stream a whole request as server-sent events. Also `agent=` and `delay_ms=` (default 400, capped at 2000) | `200` event stream |
+| `GET /api/replay?text=...` or `?example=dev-0006` | Stream a whole request as server-sent events. Also `agent=` and `delay_ms=` (default 400, capped at 2000) | `200` event stream |
 | `GET /api/examples?set=dev&tag=correction&limit=50&offset=0` | List dev or dev_extra requests (`set`: `dev`, `dev_extra`; `tag` optional, `plain` allowed) | `200` list |
 | `GET /api/examples/{id}` | One example with its gold answer | `200` detail |
 | `GET /api/results/{set}` | The committed results of the final agent on a set, summarised with the kit's scorer, with the kit baseline | `200` results |
@@ -150,7 +150,7 @@ The commit word of the same request:
            "filters": {"category": "sneakers", "colour": "beige", "size": "10", "brand": "Loomsy", "max_price": 3000},
            "confidence": 0.95, "settled": true, "correction_pending": false, "pending_slots": [],
            "searched": true, "n_candidates": 1, "action": "commit", "product_id": "P0081",
-           "risk": 0.0252, "reason": "one product matches and the risk is low", "unresolved": []},
+           "risk": 0.0203, "reason": "one product matches and the risk is low", "unresolved": []},
  "commit": {"seq": 8, "product_id": "P0081",
             "product": {"product_id": "P0081", "title": "Loomsy Street Sneakers, Beige", "brand": "Loomsy",
                         "category": "sneakers", "colour": "beige", "size": "10", "price": 2899,
@@ -186,9 +186,9 @@ The commit word of the same request:
 `null` if nothing matched). `commit` is the early commit, or `null` if the agent never committed.
 `evaluation` is `null` for free text. For a replayed dev example it holds the kit's own scoring:
 ```json
-{"target": "P0206", "target_product": {"...": "..."}, "correct": true, "wrong_commits": 0,
- "early_words": 2, "early_share": 0.1333, "oracle_share": 0.4, "searches": 1, "score": 0.48,
- "gold_filters": {"category": "sandals", "colour": "black", "size": "9", "brand": "Strydo", "max_price": 800}}
+{"target": "P0982", "target_product": {"...": "..."}, "correct": true, "wrong_commits": 0,
+ "early_words": 2, "early_share": 0.1667, "oracle_share": 0.25, "searches": 1, "score": 0.5,
+ "gold_filters": {"category": "headphones", "colour": "blue", "size": null, "brand": "Sonquil", "max_price": 7500}}
 ```
 `score` is the per-request score of `evaluate.py` (0.4 for a right answer plus 0.6 times the share
 of the request still to come at the commit, minus 1.0 per wrong commit, minus 0.02 per extra
@@ -262,7 +262,7 @@ Still not covered, so be aware:
 ## 11. Using it from a browser
 Watch a replay (no code beyond this):
 ```js
-const es = new EventSource("http://127.0.0.1:8765/api/replay?example=dev-0004&delay_ms=300");
+const es = new EventSource("http://127.0.0.1:8765/api/replay?example=dev-0006&delay_ms=300");
 es.addEventListener("word",  e => render(JSON.parse(e.data)));   // update chips, confidence, commit
 es.addEventListener("final", e => showAnswer(JSON.parse(e.data)));
 es.addEventListener("done",  () => es.close());                   // otherwise EventSource reconnects

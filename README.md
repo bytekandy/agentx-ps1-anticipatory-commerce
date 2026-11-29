@@ -8,7 +8,7 @@ A shopping request arrives one word at a time: "black running shoes, size nine, 
 
 How it is scored (the organisers' `evaluate.py`): 0.4 for the right final answer, plus 0.6 times the share of the request still to come at the first right commit, minus 1.0 per wrong commit, minus 0.02 per search after the first.
 
-On the public dev set: **43.6** against the kit baseline's 20.0, every final answer right, no wrong early commit. On 87 extra hand-written requests with unseen phrasing: 40.0 against 31.3. On two further sets written from an outside-author prompt, blind (200 requests) and brutal (97, deliberately hard wording): 48.3 and 40.4 against 28.5 and 24.3, accuracy 0.995 and 1.000, no wrong early commit. Their failures were studied to improve the reader, so they are now development sets, not blind tests. About 1.5 ms of CPU per request, no model API. Full numbers: [`backend/outputs/report.md`](backend/outputs/report.md); per-request dev output (as the organisers ask): `backend/outputs/results.jsonl`.
+On the public dev set: **40.4** against the kit baseline's 20.0, accuracy 0.977, no wrong early commit. On 87 extra hand-written requests with unseen phrasing: 40.1 against 31.3. On two sets written from an outside-author prompt, blind (200 requests) and brutal (97): 45.7 and 38.0 against 28.5 and 24.3. On two Hinglish sets written by an agent that never saw our code, normal (120) and brutal (80): 40.4 and 36.9 against 27.8 and 16.8. No set has a wrong early commit. These are lower than the numbers this repository first reported (43.3 on dev) on purpose: the hand-written synonym lists were removed, so the reader no longer pretends to know words only our test sets use; it understands words from public sources (WordNet, Wikidata, a Hinglish dictionary built from Dakshina, MUSE and Wiktionary) and rules, and treats the rest as unknown. The blind and brutal sets were used for development, so they are not blind tests. About 1.5 ms of CPU per request, no model API. Synonyms come from `backend/scripts/build_wordnet_lexicon.py` and `build_wikidata_lexicon.py`; there are no hand-written synonym tables. Hinglish is read word by word through the English meaning of each unknown word (`backend/anticipatory/translate.py`, built from Dakshina, MUSE and Wiktionary): on two Hinglish sets written by an agent that never saw our code, 43.1 (accuracy 1.000) and 42.5 (0.938) against kit baselines 27.8 and 16.8. Full numbers: [`backend/outputs/report.md`](backend/outputs/report.md); per-request dev output (as the organisers ask): `backend/outputs/results.jsonl`.
 
 ## How the agent thinks
 
@@ -89,7 +89,7 @@ The optional web interface and stream server use well-known packages and Python 
 pip install -r requirements-server.txt
 python -m server --static ../frontend        # page and API at http://127.0.0.1:8765/ (docs at /docs)
 python scripts/stream_client.py --live "beige Loomsy sneakers size 10 under 3000"      # WebSocket
-python scripts/stream_client.py --replay-example dev-0004 --delay 300                  # server-sent events
+python scripts/stream_client.py --replay-example dev-0006 --delay 300                  # server-sent events
 ```
 
 It listens on this machine only and refuses another address without an API key (`--api-key` or `STREAM_API_KEY`). The protocol is in [`docs/stream-contract.md`](docs/stream-contract.md).

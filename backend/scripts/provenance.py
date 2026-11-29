@@ -1,0 +1,176 @@
+"""Where did each hand-written word list come from, and does it earn its place?
+
+    cd backend && python scripts/provenance.py              # provenance table only (fast)
+    python scripts/provenance.py --ablate                   # also score the agent with each group removed
+    python scripts/provenance.py --ablate --out outputs/provenance.md
+
+Provenance: for every group of hand-written words (synonym tables, cue and word sets) it counts
+the entries and how many of them occur in the text of each test set (dev, dev_extra, dev_blind,
+dev_brutal). An entry that occurs in no set is a guess about the hidden set; an entry that occurs
+only in dev_blind or dev_brutal was written after those sets were read, so it is fitted to them.
+
+Ablation: for each group, switch it off (the tables are module-level, so the script empties them
+before the agent is built), score dev, dev_extra, dev_blind and dev_brutal, and print the change
+in score, accuracy and wrong early commits against the full agent. A group whose removal changes
+nothing on any set is dead weight; a group that matters only on dev_blind or dev_brutal is fitted
+to them. This is an offline analysis: the agent itself never reads a test file.
+"""
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Dict, List, Sequence, Tuple
+
+BACKEND = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BACKEND))
+import evaluate  # noqa: E402  (the kit's scorer)
+from anticipatory import correction, lexicon, slots, state  # noqa: E402
+
+SETS = (("dev", BACKEND / "dev.jsonl"),
+        ("dev_extra", BACKEND / "data" / "dev_extra.jsonl"),
+        ("dev_blind", BACKEND / "data" / "dev_blind.jsonl"),
+        ("dev_brutal", BACKEND / "data" / "dev_brutal.jsonl"),
+        ("hn", BACKEND / "data" / "dev_hn.jsonl"),
+        ("hb", BACKEND / "data" / "dev_hb.jsonl"))
+
+
+def load(path: Path) -> List[dict]:
+    with open(path, encoding="utf-8") as fh:
+        return [json.loads(line) for line in fh if line.strip()]
+
+
+# ----------------------------------------------------------------------------- the groups
+
+def _flat(table: Dict[str, Sequence[str]]) -> List[str]:
+    return [p for phrases in table.values() for p in phrases]
+
+
+def entries() -> Dict[str, List[str]]:
+    """group name -> its phrases, read from the live data and tables."""
+    def source(path):
+        data = lexicon.load_generated([path])
+        return [w for slot in data.values() for ws in slot.values() for w in ws]
+
+    data_dir = BACKEND / "anticipatory" / "data"
+    return {
+        "WordNet-built words (generated_lexicon.json)": source(data_dir / "generated_lexicon.json"),
+        "Wikidata-built words (wikidata_lexicon.json)": source(data_dir / "wikidata_lexicon.json"),
+        "not-a-size-after words (year, pairs...)": sorted(slots.UNITS_THAT_ARE_NOT_SIZES),
+        "contrast words (but, so, same...)": sorted(state.VALUE_CONTRAST_WORDS),
+        "negation words and phrases": sorted(state.EXCLUSION_WORDS) + [" ".join(p) for p in state.EXCLUSION_PHRASES],
+        "slot words (colour, brand... 'doesn't matter')": sorted(state.FILTER_NAME_WORDS),
+        "connector words (in, and, but...)": sorted(state.ANNOUNCING_CONNECTORS),
+        "correction words": sorted(lexicon.CORRECTION_MARKER_WORDS),
+    }
+
+
+def _texts(requests: Sequence[dict]) -> str:
+    return " " + " ".join(" ".join(r["words"]).lower() for r in requests) + " "
+
+
+def seen_in(phrase: str, text: str) -> bool:
+    return re.search(r"(?<![a-z0-9])" + re.escape(phrase.lower()) + r"(?![a-z0-9])", text) is not None
+
+
+def provenance_table() -> str:
+    corpora = {name: _texts(load(path)) for name, path in SETS}
+    names = [n for n, _ in SETS]
+    rows = ["| group | entries | " + " | ".join(f"in {n}" for n in names) + " | in no set (a guess) |",
+            "|---|---|" + "---|" * (len(names) + 1)]
+    for group, phrases in entries().items():
+        phrases = sorted(set(phrases))
+        counts = [sum(seen_in(p, corpora[n]) for p in phrases) for n in names]
+        none = sum(not any(seen_in(p, corpora[n]) for n in names) for p in phrases)
+        rows.append(f"| {group} | {len(phrases)} | " + " | ".join(map(str, counts)) + f" | {none} |")
+    return "\n".join(rows)
+
+
+# ----------------------------------------------------------------------------- ablation
+
+def _empty_table(table):
+    saved = {k: list(v) for k, v in table.items()}
+    table.clear()
+    return saved
+
+
+def _switches() -> List[Tuple[str, callable]]:
+    """(group, apply) where apply() switches the group off and returns an undo function."""
+    def patch(module, name, empty):
+        def apply():
+            old = getattr(module, name)
+            setattr(module, name, empty)
+            return lambda: setattr(module, name, old)
+        return apply
+
+    def brand_mode():
+        old = correction.correct_misspelt_brands
+        correction.correct_misspelt_brands = lambda tokens, corrected, lex: (tokens, corrected)
+        return lambda: setattr(correction, "correct_misspelt_brands", old)
+
+    return [
+        ("WordNet and Wikidata words", patch(lexicon, "load_generated", lambda paths=None: {})),
+        ("not-a-size-after", patch(slots, "UNITS_THAT_ARE_NOT_SIZES", frozenset())),
+        ("contrast words", patch(state, "VALUE_CONTRAST_WORDS", frozenset())),
+        ("negation", patch(state, "EXCLUSION_WORDS", frozenset())),
+        ("slot words", patch(state, "FILTER_NAME_WORDS", {})),
+        ("connector wait", patch(state, "ANNOUNCING_CONNECTORS", frozenset())),
+        ("brand spelling mode", brand_mode),
+    ]
+
+
+def score_all(datasets) -> Dict[str, dict]:
+    from agent import Agent
+    out = {}
+    for name, requests in datasets.items():
+        results, _ = evaluate.run(Agent, requests)
+        out[name] = evaluate.summarise(results)
+    return out
+
+
+def ablation_table() -> str:
+    datasets = {name: load(path) for name, path in SETS}
+    full = score_all(datasets)
+    names = list(datasets)
+    head = "| group switched off | " + " | ".join(f"{n} score / acc / wrong" for n in names) + " |"
+    rows = [head, "|---|" + "---|" * len(names),
+            "| (nothing: full agent) | " + " | ".join(
+                f"{full[n]['score']:.1f} / {full[n]['accuracy']:.3f} / {full[n]['wrong_commits']}"
+                for n in names) + " |"]
+    for group, apply in _switches():
+        undo = apply()
+        try:
+            cur = score_all(datasets)
+        finally:
+            undo()
+        cells = []
+        for n in names:
+            d_score = cur[n]["score"] - full[n]["score"]
+            d_acc = cur[n]["accuracy"] - full[n]["accuracy"]
+            mark = "" if abs(d_score) < 0.05 and abs(d_acc) < 1e-9 else f" ({d_score:+.1f}, acc {d_acc:+.3f})"
+            cells.append(f"{cur[n]['score']:.1f} / {cur[n]['accuracy']:.3f} / {cur[n]['wrong_commits']}{mark}")
+        rows.append(f"| {group} | " + " | ".join(cells) + " |")
+        print(f"done: {group}", file=sys.stderr)
+    return "\n".join(rows)
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--ablate", action="store_true", help="also score the agent with each group off")
+    parser.add_argument("--out", help="write the report to this file (relative to backend/)")
+    args = parser.parse_args(argv)
+    parts = ["# Provenance and ablation of the hand-written word lists\n",
+             "Generated by `backend/scripts/provenance.py`.\n",
+             "## Where each group occurs\n", provenance_table(), ""]
+    if args.ablate:
+        parts += ["\n## Score with each group switched off (cells: score / accuracy / wrong early commits)\n",
+                  ablation_table(), ""]
+    text = "\n".join(parts)
+    if args.out:
+        (BACKEND / args.out).write_text(text, encoding="utf-8")
+    print(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

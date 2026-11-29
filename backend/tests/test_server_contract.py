@@ -35,7 +35,7 @@ class ExampleShapesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.events = SERVICE.run("beige Loomsy sneakers size 10 under 3000 please".split(), request_id="demo-1")
-        cls.replayed_final = list(SERVICE.replay(example="dev-0004"))[-1]
+        cls.replayed_final = list(SERVICE.replay(example="dev-0006"))[-1]
         cls.by_type = {}
         for block in json_blocks():
             cls.by_type.setdefault(block.get("type", "evaluation" if "gold_filters" in block else "x"), []).append(block)
@@ -103,7 +103,7 @@ class EndpointsTest(unittest.TestCase):
                     "/api/feedback": {"words": ["black"], "product_id": "P0001"},
                     "/api/replay": None, "/api/examples": None, "/api/examples/{id}": None,
                     "/api/results/{set}": None}
-        paths = {"/api/replay": "/api/replay?text=black&delay_ms=0", "/api/examples/{id}": "/api/examples/dev-0004",
+        paths = {"/api/replay": "/api/replay?text=black&delay_ms=0", "/api/examples/{id}": "/api/examples/dev-0006",
                  "/api/results/{set}": "/api/results/dev", "/api/examples": "/api/examples?limit=2"}
         with httpx.Client(base_url=self.live.url) as client:
             for method, path, success in self.rows:

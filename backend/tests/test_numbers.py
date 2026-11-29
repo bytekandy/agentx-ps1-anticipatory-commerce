@@ -116,3 +116,48 @@ class CompletenessTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NumberWordFileTest(unittest.TestCase):
+    """The number words come from data/number_words.tsv, not from lists in the code."""
+
+    def value(self, text):
+        reading = read_number(tokenize_text(text), 0)
+        return reading.value if reading else None
+
+    def test_english_one_to_a_hundred(self):
+        for text, value in (("seven", 7), ("fifteen", 15), ("twenty", 20), ("ninety", 90),
+                            ("twenty five", 25), ("twenty-five", 25), ("ninety nine", 99),
+                            ("one hundred", 100), ("forty five hundred", 4500)):
+            with self.subTest(text=text):
+                self.assertEqual(self.value(text), value)
+
+    def test_hinglish_one_to_a_hundred(self):
+        for text, value in (("ek", 1), ("nau", 9), ("das", 10), ("satrah", 17), ("bees", 20),
+                            ("pachees", 25), ("chhattis", 36), ("pachaas", 50), ("sattar", 70),
+                            ("nabbe", 90), ("sau", 100)):
+            with self.subTest(text=text):
+                self.assertEqual(self.value(text), value)
+
+    def test_multipliers_and_halves(self):
+        for text, value in (("paanch hazaar", 5000), ("dhai hazaar", 2500), ("dedh hazaar", 1500),
+                            ("saadhe teen hazaar", 3500), ("baarah sau", 1200), ("do hazaar paanch sau", 2500)):
+            with self.subTest(text=text):
+                self.assertEqual(self.value(text), value)
+
+    def test_other_attested_spellings_are_read(self):
+        for text, value in (("dus", 10), ("chhapan", 56), ("terh", 13), ("athaarah", 18)):
+            with self.subTest(text=text):
+                self.assertEqual(self.value(text), value)
+
+    def test_words_that_also_mean_something_else_are_not_numbers(self):
+        for text in ("tees", "saath", "chai", "sath"):
+            with self.subTest(text=text):
+                self.assertIsNone(self.value(text))
+
+    def test_every_line_of_the_file_is_read(self):
+        from anticipatory.numbers import _WORDS
+        self.assertGreater(len(_WORDS), 150)
+        for word, (kind, value, language) in _WORDS.items():
+            self.assertIn(kind, ("unit", "teen", "tens", "half", "hundred", "thousand", "plus_half"), word)
+            self.assertIn(language, ("en", "hi"), word)

@@ -22,7 +22,7 @@ class ModelsMatchTheServiceTest(unittest.TestCase):
     def setUpClass(cls):
         cls.events = SERVICE.run(WORDS)
         cls.start, cls.words, cls.final = cls.events[0], cls.events[1:-1], cls.events[-1]
-        cls.replayed_final = list(SERVICE.replay(example="dev-0004"))[-1]
+        cls.replayed_final = list(SERVICE.replay(example="dev-0006"))[-1]
 
     def check(self, model, payload, name):
         self.assertEqual(set(payload), fields(model), name)
@@ -50,7 +50,7 @@ class ModelsMatchTheServiceTest(unittest.TestCase):
         page = SERVICE.examples("dev", limit=2)
         self.check(models.ExamplesPage, page, "examples")
         self.check(models.ExampleItem, page["items"][0], "example item")
-        self.check(models.ExampleDetail, SERVICE.example_detail("dev-0004"), "detail")
+        self.check(models.ExampleDetail, SERVICE.example_detail("dev-0006"), "detail")
         results = SERVICE.results("dev_extra")
         self.check(models.Results, results, "results")
         self.check(models.Summary, results["summary"], "summary")

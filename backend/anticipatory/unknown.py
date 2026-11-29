@@ -24,7 +24,7 @@ Three patterns, each needing an unexplained word:
             also a size that exists but not for the category ("size 32 sandals", "size M cap").
   colour, style or brand
             a word right before a category, colour or brand word that nothing explains
-            ("purple shirt", "nike sneakers", "purple Mehrin dress", "sky blue"), a word after "in" that nothing explains ("sneakers in purple"),
+            ("purple shirt", "nike sneakers", "purple Mehrin dress", "neon blue"), a word after "in" that nothing explains ("sneakers in purple"),
             or a word next to "colour" ("purple colour").
 
 Every pattern is cautious on purpose: a false flag only costs a little earliness (the agent
@@ -35,7 +35,8 @@ from dataclasses import dataclass
 from typing import List, Optional, Set
 
 from .config import DEFAULT_CONFIG, Config
-from .lexicon import SIZE_CUES, Lexicon
+from .grammar import BRAND_FOLLOWERS, BRAND_INTRODUCERS, SIZE_CUES, WORDS_BEFORE_A_NON_BRAND_NAME
+from .lexicon import Lexicon
 from .numbers import read_number
 from .slots import Reading
 from .tokens import EnglishWords, english_words
@@ -66,9 +67,22 @@ def find_unresolved(reading: Reading, lexicon: Lexicon, config: Config = DEFAULT
     english = english or english_words()
     tokens = reading.tokens
     covered: Set[int] = {i for m in reading.mentions for i in range(m.start, m.end)}
+    size_closers = {m.end for m in reading.mentions if m.slot == "size"}   # index just after a size
     product_starts = {m.start for m in reading.mentions
                       if m.slot in ("category", "colour", "brand")}
     out: List[Unresolved] = []
+
+    def means_something(i: int) -> bool:
+        """A romanised Hindi word with an English meaning ("saste": cheap, "shaadi": wedding): a word,
+        not a name. Only a lowercase word that is no English word at all (brand names are in the
+        English list: nike, tata, zara) and whose first meaning is a real English word of another
+        spelling. A capitalised word in mid-sentence is never explained this way."""
+        dictionary = lexicon.hinglish
+        token = tokens[i]
+        if dictionary is None or token.raw[:1].isupper() or english.rank(token.text) is not None:
+            return False
+        meanings = dictionary.meanings(token.text)
+        return bool(meanings) and meanings[0] != token.text and english.rank(meanings[0]) is not None
 
     def plain(i: int) -> bool:
         """A word nothing explains: not understood by the lexicon, not in the shop's own text,
@@ -76,8 +90,8 @@ def find_unresolved(reading: Reading, lexicon: Lexicon, config: Config = DEFAULT
         text = tokens[i].text
         return (i not in covered and text.isascii() and text.isalpha()
                 and len(text) >= cfg.min_length and text not in lexicon.known_words
-                and text not in cfg.brand_cues and text not in cfg.brand_postfix
-                and text not in lexicon.catalogue_words
+                and text not in BRAND_INTRODUCERS and text not in BRAND_FOLLOWERS
+                and text not in lexicon.catalogue_words and not means_something(i)
                 and not english.is_stopword(text, cfg.stopword_rank)
                 and not _EXTRA_SIZE.match(text) and read_number(tokens, i) is None)
 
@@ -101,12 +115,12 @@ def find_unresolved(reading: Reading, lexicon: Lexicon, config: Config = DEFAULT
 
         if plain(i):
             brand = None
-            if before and before.text in cfg.brand_cues and name_like(i):
+            if before and before.text in BRAND_INTRODUCERS and name_like(i):
                 brand = f"after '{before.text}'"
-            elif after and after.text in cfg.brand_postfix and name_like(i):
+            elif after and after.text in BRAND_FOLLOWERS and name_like(i):
                 brand = f"before '{after.text}'"
             elif (before and token.raw[:1].isupper() and name_like(i)
-                  and before.text not in cfg.not_a_name_after):
+                  and before.text not in WORDS_BEFORE_A_NON_BRAND_NAME):
                 brand = "capitalised in mid-sentence"
             if brand:
                 out.append(Unresolved("brand", token.text, i, i + 1, brand))
@@ -123,8 +137,9 @@ def find_unresolved(reading: Reading, lexicon: Lexicon, config: Config = DEFAULT
                 continue
 
         # sizes: a cue next to a size nothing answers to
-        cue_before = before is not None and before.text in SIZE_CUES
-        cue_after = after is not None and after.text in SIZE_CUES
+        # (a cue right after a size already read, "M size", closes that size: no number follows)
+        cue_before = before is not None and before.text in SIZE_CUES and (i - 1) not in size_closers
+        cue_after = after is not None and after.text in SIZE_CUES and (i + 1) not in size_closers
         if (cue_before or cue_after) and i not in covered:
             reading_n = read_number(tokens, i)
             if reading_n and reading_n.value < 100 and lexicon.size_from_number(reading_n.value) is None:

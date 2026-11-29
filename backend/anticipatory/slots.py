@@ -25,39 +25,16 @@ from dataclasses import dataclass, replace
 from typing import Dict, FrozenSet, List, Optional, Sequence, Tuple
 
 from .config import DEFAULT_CONFIG, Config
-from .lexicon import PRICE_CUES, SIZE_CUES, Lexicon
+from .correction import correct_words
+from .grammar import (AFTERTHOUGHT_WORDS, CORRECTION_MARKER_WORDS, NEGATIONS_THAT_TURN_A_FLOOR_INTO_A_CEILING,
+                      PRICE_CEILING_CUES, PRICE_CEILING_CUES_AFTER_NUMBER, PRICE_CUES_ONLY_AFTER_A_NUMBER,
+                      PRICE_FLOOR_CUES, SIZE_CUES, UNITS_THAT_ARE_NOT_SIZES,
+                      WORDS_BETWEEN_A_PRICE_CUE_AND_ITS_NUMBER)
+from .lexicon import Lexicon
 from .numbers import NumberReading, read_number
-from .tokens import Token, english_words
+from .tokens import Token, english_words, tokenize_text
 
 SLOTS = ("category", "colour", "brand", "size", "max_price", "min_price")
-
-# Words that sit between a price cue and its number: "budget of 800", "under about 1500".
-_PRICE_FILLER = frozenset({"of", "is", "around", "about", "approx"})
-
-# Cues that make the number *after* them a lower bound ("above 2000"). The upper-bound cues are
-# `lexicon.PRICE_CUES`; "not more than" must beat "more than", so the longest match wins.
-_MIN_PRICE_CUES = frozenset({
-    ("above",), ("over",), ("atleast",), ("at", "least"), ("minimum",), ("min",),
-    ("more", "than"), ("starting", "at"), ("starting", "from"),
-})
-
-# A lower-bound cue after one of these is an upper bound: "nothing above 2000", "not over 1500".
-# (Kept out of the cue tables, or "nothing" alone would announce a number: "nothing too flashy".)
-_NEGATED_MIN = frozenset({"nothing", "not", "never"})
-
-# Cues that follow the number: "1500 tak", "1500 or less". The cues that precede a number
-# ("under", "budget") are deliberately absent, or "size 9 under 1500" would make 9 a price.
-# A number followed by one of these counts something else: "my 8 year old", "2 pairs", "10th".
-NOT_A_SIZE_AFTER = frozenset({"year", "years", "yr", "yrs", "old", "pair", "pairs", "pcs", "pieces",
-                              "th", "st", "nd", "rd", "days", "day", "baje", "saal", "kg", "percent"})
-
-_POSTFIX_ONLY = frozenset({("tak",), ("se", "kam"), ("ke", "andar")})   # never a cue BEFORE a number
-_POSTFIX_PRICE_CUES = frozenset({
-    ("tak",), ("se", "kam"), ("ke", "andar"), ("rupees",), ("rupee",), ("rs",), ("inr",),
-    ("max",), ("maximum",), ("or", "less"), ("or", "below"), ("or", "under"),
-    ("and", "below"), ("and", "under"),
-})
-
 
 @dataclass(frozen=True)
 class SlotMention:
@@ -83,38 +60,35 @@ class Reading:
     mentions: Tuple["SlotMention", ...]
 
 
-def _drop_possessives(tokens: Sequence[Token], lexicon: Lexicon) -> List[Token]:
-    """"Pacevo's black shoes": drop the 's when what is left is a word the lexicon knows.
-    ("it's" stays as it is: "it" names nothing.)"""
-    out = []
-    for token in tokens:
-        stem = token.text[:-2] if token.text.endswith(("'s", "\u2019s")) else None
-        out.append(replace(token, text=stem) if stem and stem in lexicon.known_words else token)
-    return out
+def _mark_translated(mentions: List[SlotMention], glossed: Dict[int, bool],
+                     config: Config) -> List[SlotMention]:
+    """A mention built from a translated word is a guess: lower confidence, and (state.py) never an
+    early commit."""
+    if not glossed:
+        return mentions
+    def mark(m: SlotMention) -> SlotMention:
+        touched = [glossed[i] for i in range(m.start, m.end) if i in glossed]
+        if not touched:
+            return m
+        if all(touched):                                   # every translated word is firm
+            return replace(m, kind="translated_firm",
+                           confidence=min(m.confidence, config.vocab.confidence_translated_firm))
+        return replace(m, kind="translated", confidence=min(m.confidence, config.vocab.confidence_translated))
+
+    return [mark(m) for m in mentions]
 
 
-def _correct_brands(tokens: List[Token], corrected: FrozenSet[int],
-                    lexicon: Lexicon) -> Tuple[List[Token], FrozenSet[int]]:
-    """Brand mode: a capitalised word the lexicon cannot place, long enough and not a common
-    English word, may be a misspelt brand ("Northwest beige shirt" for Northweft)."""
-    cfg = lexicon.corrector.cfg
-    if not cfg.brand_mode:
-        return tokens, corrected
-    english = english_words()
-    out, changed = list(tokens), set(corrected)
-    for i, token in enumerate(tokens):
-        text = token.text
-        if (i in corrected or not token.raw[:1].isupper() or len(text) < cfg.brand_min_length
-                or text in lexicon.known_words):
-            continue
-        rank = english.rank(text)
-        if rank is not None and rank < cfg.brand_min_english_rank:
-            continue
-        fixed = lexicon.brand_corrector.correct(text)
-        if fixed:
-            out[i] = replace(token, text=fixed)
-            changed.add(i)
-    return out, frozenset(changed)
+_GUESSED_KINDS = ("translated", "translated_firm", "generated")
+
+
+def _guessed_categories_fill_only_an_empty_slot(mentions: List[SlotMention], config: Config) -> List[SlotMention]:
+    """A category the reader only GUESSED (a word from WordNet or Wikidata, or a translated Hindi word)
+    fills an empty category slot and never replaces one the request already named. Category words are
+    the ones that are also ordinary words in another sense: "dekhe" (saw) has the meaning "watch",
+    "denim" is the cloth of shirts and jackets as well as jeans. "denim shirt" is a shirt."""
+    floor = config.state.min_belief_confidence
+    named = any(m.slot == "category" and m.kind not in _GUESSED_KINDS and m.confidence >= floor for m in mentions)
+    return [m for m in mentions if not (named and m.slot == "category" and m.kind in _GUESSED_KINDS)]
 
 
 def extract_mentions(tokens: Sequence[Token], lexicon: Lexicon,
@@ -134,9 +108,8 @@ def read_words(tokens: Sequence[Token], lexicon: Lexicon, config: Config = DEFAU
     that was only waiting for a possible next word ("under two thousand") is settled.
     """
     mentions: List[SlotMention] = []
-    tokens = _drop_possessives(tokens, lexicon)
-    tokens, corrected = lexicon.corrector.correct_tokens(tokens)
-    tokens, corrected = _correct_brands(tokens, corrected, lexicon)
+    words = correct_words(tokens, lexicon)
+    tokens, corrected, glossed = words.tokens, words.spelling_corrected, words.glossed
     corrected_tokens = tuple(tokens)
     i = 0
     while i < len(tokens):
@@ -162,6 +135,8 @@ def read_words(tokens: Sequence[Token], lexicon: Lexicon, config: Config = DEFAU
             i += reading.length
             continue
         i += 1
+    mentions = _mark_translated(mentions, glossed, config)
+    mentions = _guessed_categories_fill_only_an_empty_slot(mentions, config)
     return Reading(corrected_tokens, corrected, tuple(mentions))
 
 
@@ -258,7 +233,7 @@ def _number_mention(tokens, start, reading: NumberReading, lexicon: Lexicon,
         bare = (config.slots.confidence_price_bare_digits if reading.form != "words"
                 else config.slots.confidence_price_bare_words)
         return _price("max_price", start, end, reading, bare, "bare", config)
-    if size and not (end < len(tokens) and tokens[end].text in NOT_A_SIZE_AFTER):
+    if size and not (end < len(tokens) and tokens[end].text in UNITS_THAT_ARE_NOT_SIZES):
         return _size(start, end, reading, size, config.slots.confidence_size_bare_number, "bare")
     return None
 
@@ -303,16 +278,16 @@ def _price(slot, start, end, reading, confidence, via, config) -> Optional[SlotM
 def _build_cue_table() -> Dict[str, List[Tuple[Tuple[str, ...], str]]]:
     """Price cues indexed by their last word, each with the slot a following number fills."""
     table: Dict[str, List[Tuple[Tuple[str, ...], str]]] = {}
-    for cues, slot in ((PRICE_CUES, "max_price"), (_MIN_PRICE_CUES, "min_price")):
+    for cues, slot in ((PRICE_CEILING_CUES, "max_price"), (PRICE_FLOOR_CUES, "min_price")):
         for cue in cues:
-            if cue not in _POSTFIX_ONLY:       # "1500 tak 34 waist": tak belongs to the 1500
+            if cue not in PRICE_CUES_ONLY_AFTER_A_NUMBER:       # "1500 tak 34 waist": tak belongs to the 1500
                 table.setdefault(cue[-1], []).append((cue, slot))
     return table
 
 
 _CUES_BY_LAST_WORD = _build_cue_table()
-_MULTIWORD_CUES = tuple(cue for cue in set(PRICE_CUES) | _MIN_PRICE_CUES
-                        if len(cue) > 1 and cue not in _POSTFIX_ONLY)
+_MULTIWORD_CUES = tuple(cue for cue in set(PRICE_CEILING_CUES) | PRICE_FLOOR_CUES
+                        if len(cue) > 1 and cue not in PRICE_CUES_ONLY_AFTER_A_NUMBER)
 
 
 def _cue_before(tokens, start) -> Optional[Tuple[str, Optional[str]]]:
@@ -322,7 +297,7 @@ def _cue_before(tokens, start) -> Optional[Tuple[str, Optional[str]]]:
     as "of" are skipped ("budget of 800").
     """
     j = start - 1
-    while j >= 0 and tokens[j].text in _PRICE_FILLER and not tokens[j].clause_end:
+    while j >= 0 and tokens[j].text in WORDS_BETWEEN_A_PRICE_CUE_AND_ITS_NUMBER and not tokens[j].clause_end:
         j -= 1
     if j < 0:
         return None
@@ -336,7 +311,7 @@ def _cue_before(tokens, start) -> Optional[Tuple[str, Optional[str]]]:
             best = (cue, slot)
     if best and best[1] == "min_price":
         before = j - len(best[0])
-        if before >= 0 and tokens[before].text in _NEGATED_MIN and not tokens[before].clause_end:
+        if before >= 0 and tokens[before].text in NEGATIONS_THAT_TURN_A_FLOOR_INTO_A_CEILING and not tokens[before].clause_end:
             return "price", "max_price"             # "nothing above 2000" is a budget
     return ("price", best[1]) if best else None
 
@@ -377,7 +352,7 @@ def _postfix_price_slot(tokens, end) -> Optional[str]:
     if end > 0 and tokens[end - 1].clause_end:
         return None
     following = tuple(t.text for t in tokens[end:end + 2])
-    for cue in _POSTFIX_PRICE_CUES:
+    for cue in PRICE_CEILING_CUES_AFTER_NUMBER:
         if following[:len(cue)] == cue:
             return "max_price"
     return None

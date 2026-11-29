@@ -5,7 +5,7 @@
     python scripts/stream_client.py --live "black running shoes size 9 under 2000"
     python scripts/stream_client.py --rest "black running shoes size 9 under 2000"
     python scripts/stream_client.py --replay "black running shoes size 9 under 2000" --delay 300
-    python scripts/stream_client.py --replay-example dev-0004 --delay 0
+    python scripts/stream_client.py --replay-example dev-0006 --delay 0
 
 --live    one WebSocket: the words go out one by one and the server pushes each trace event
 --rest    the stateless way: one POST per word carrying the words so far

@@ -51,9 +51,11 @@ class PhrasingTest(ScenarioTestCase):
     def test_possessive_brand(self):
         self.assertAnswers("can I see Loomsy's beige sneakers in size 10 please", LOOMSY_BEIGE_10)
 
-    def test_colloquial_opener_is_not_an_unknown_word(self):
-        _, agent = self.assertAnswers("gimme navy Urbanyx hoodies size M thanks", HOODIE_M)
-        self.assertEqual(agent.unresolved, [])
+    def test_a_colloquial_opener_is_an_unknown_word_that_is_dropped(self):
+        # there is no list of fillers: "gimme" is unknown, flagged, and dropped from the reading;
+        # the answer is right and no early commit goes to the wrong product
+        commits, agent = self.assertAnswers("gimme navy Urbanyx hoodies size M thanks", HOODIE_M)
+        self.assertEqual([u.text for u in agent.unresolved], ["gimme"])
 
     def test_number_words_and_hindi_english(self):
         self.assertAnswers("beige Loomsy sneakers size ten under three thousand", LOOMSY_BEIGE_10)
@@ -141,11 +143,15 @@ class HoldingBackTest(ScenarioTestCase):
         self.assertIsNotNone(final)
 
     def test_a_clear_request_is_committed_before_its_last_word(self):
-        commits, _ = self.assertAnswers(
-            "beige Loomsy sneakers size 10 please do hurry up now my friend", LOOMSY_BEIGE_10)
+        text = "beige Loomsy sneakers size 10 under 4000 please do hurry up now my friend"
+        commits, _ = self.assertAnswers(text, LOOMSY_BEIGE_10)
         self.assertTrue(commits)
-        self.assertLess(commits[0][0], len("beige Loomsy sneakers size 10 please do hurry up "
-                                           "now my friend".split()))
+        self.assertLess(commits[0][0], len(text.split()))
+
+    def test_a_request_without_a_budget_is_still_answered_right(self):
+        # the learned risk model is more cautious without a budget: it may commit late or not at all
+        self.assertAnswers("beige Loomsy sneakers size 10 please do hurry up now my friend",
+                           LOOMSY_BEIGE_10)
 
 
 class EdgeCaseTest(ScenarioTestCase):
@@ -170,3 +176,15 @@ class EdgeCaseTest(ScenarioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GeneratedWordTest(ScenarioTestCase):
+    """Words from the WordNet file are understood for the final answer but never commit early."""
+
+    def test_a_generated_category_word_gives_the_right_answer_without_an_early_commit(self):
+        self.assertAnswers("beige Loomsy gym shoe size 10 under 4000 please do hurry now", LOOMSY_BEIGE_10,
+                           allow_early=False)
+
+    def test_a_generated_colour_word_gives_the_right_answer_without_an_early_commit(self):
+        self.assertAnswers("cerulean Northweft jeans waist 32 under 2000 please do hurry now", JEANS_BLUE_32,
+                           allow_early=False)

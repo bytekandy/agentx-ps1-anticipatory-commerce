@@ -23,6 +23,7 @@ Safety rules
     class builds from its own vocabulary; see that module for its guards.
 """
 import csv
+import json
 import re
 from collections import defaultdict
 from dataclasses import dataclass, replace
@@ -30,175 +31,62 @@ from pathlib import Path
 from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
 
 from .config import DEFAULT_CONFIG, SpellingConfig, VocabConfig
+from .romanisation import romanisation_key
+from .grammar import AFTERTHOUGHT_WORDS, CORRECTION_MARKER_WORDS, PRICE_CEILING_CUES, SIZE_CUES
+from .sizes import SIZE_WORDS, read_size
 from .spelling import SpellingCorrector
 from .tokens import Token, english_words
 
 DEFAULT_CATALOGUE_PATH = Path(__file__).resolve().parents[1] / "catalogue.csv"
 
-# ----------------------------------------------------------------------------- synonym tables
+# ----------------------------------------------------------------------------- synonyms
+# There are no hand-written synonym tables. Other names for a category or a colour come from public
+# sources, built offline and kept as data files: WordNet (`generated_lexicon.json`), Wikidata
+# (`wikidata_lexicon.json`) and the Hinglish dictionary (`hinglish_dictionary.tsv`); spoken letter
+# sizes ("extra large", "2xl") are read by rule (`sizes.py`). What no source supplies and a test
+# showed the reader needs is NOT listed: a word no source knows is unknown (flagged, never an early
+# commit), and the reader says so instead of pretending it generalises.
 
-CATEGORY_SYNONYMS = {
-    "running shoes": ["running sneakers", "jogging shoes", "runners",
-                      # not seen in dev:
-                      "sports shoes", "sport shoes", "jogging sneakers"],
-    "sneakers": ["casual shoes", "casual sneakers"],
-    "sandals": ["slides", "floaters",
-                # not seen in dev:
-                "flip flops", "chappals", "sliders", "slippers", "chappal"],
-    "t-shirts": ["tshirt", "tee", "t shirt",
-                 # not seen in dev:
-                 "tee shirt"],
-    "jeans": ["denims", "denim"],
-    "track pants": ["trackpants", "joggers",
-                    # not seen in dev:
-                    "trackies", "sweatpants"],
-    "hoodies": ["hooded sweatshirt", "sweatshirt",
-                # not seen in dev:
-                "hoody"],
-    "backpacks": ["bag pack", "rucksack", "bag",
-                  # not seen in dev:
-                  "back pack", "bagpack"],
-    # A sport qualifier before a Hindi or English shoe word: see FOOTWEAR_QUALIFIED below.
-    "headphones": ["headset",
-                   # not seen in dev:
-                   "earphones", "earbuds", "head phones"],
-    "watches": ["wrist watch", "wristwatch",
-                # not seen in dev:
-                "smartwatch", "smart watch", "ghadi"],
-    # not seen in dev:
-    "kurtas": ["kurti"],
-    "dresses": ["frock"],
-    "jackets": ["coat", "windcheater"],
-    "caps": ["topi"],
-    "wallets": ["purse"],
-}
-
-COLOUR_SYNONYMS = {
-    "grey": ["gray"],
-    "gold": ["golden",
-             # not seen in dev:
-             "sunehri", "sunahri"],
-    "navy": ["navy blue"],
-    "olive": ["olive green"],
-    "black": ["kaala",
-              # not seen in dev:
-              "kala", "kaali", "kali"],
-    "red": ["laal",
-            # not seen in dev:
-            "lal"],
-    "pink": ["gulabi"],
-    "brown": ["bhura",
-              # not seen in dev:
-              "bhoora", "bhuri"],
-    # not seen in dev (Hindi colour words, same family as the four above):
-    "white": ["safed", "safaid"],
-    "blue": ["neela", "nila", "neeli", "nili"],
-    "green": ["hara", "hari"],
-    "yellow": ["peela", "pila", "peeli", "pili"],
-    "silver": ["chandi"],
-}
-
-# Shade names mapped to their colour family, for families the shop sells under one name. Only
-# shades that are not ordinary words stand alone; the others are in COLOUR_WORD_SHADES.
-# Off-white, ivory and khaki are left out: they sit between two catalogue colours.
-SHADE_SYNONYMS = {
-    "grey": ["charcoal", "slate", "graphite", "gunmetal", "slate grey", "charcoal grey"],
-    "maroon": ["burgundy", "oxblood", "wine red"],
-    "red": ["crimson", "scarlet", "cherry red", "blood red"],
-    "yellow": ["mustard", "mustard yellow", "lemon yellow"],
-    "green": ["emerald", "emerald green", "forest green", "bottle green"],
-    "brown": ["chocolate brown", "coffee brown"],
-    "beige": ["ecru", "sand beige"],
-    "tan": ["camel brown"],
-    # Colour abbreviations typed in a hurry ("blk Pacevo sneakrs").
-    "black": ["blk"],
-    "white": ["wht"],
-}
-
-# Shades that are also ordinary words ("wine", "coffee", "ash") name a colour only together
-# with a colour word: "wine coloured kurta", "ash colour hoodie", never "a wine glass".
-COLOUR_WORD_SHADES = {
-    "maroon": ["wine", "cherry"],
-    "grey": ["ash", "smoke", "steel"],
-    "brown": ["coffee", "chocolate"],
-    "beige": ["cream", "sand"],
-    "tan": ["camel"],
-}
-_COLOUR_WORDS = ("colour", "coloured", "color", "colored", "rang")
-
-# Hindi colour adjectives agree with their noun: neela, neeli, neele. Every ending of every stem
-# is generated, except forms that are common English words ("nile", "pile", "hare").
-HINDI_COLOUR_STEMS = {
-    "black": ["kaal", "kal"], "blue": ["neel", "nil"], "yellow": ["peel", "pil"],
-    "green": ["har"], "brown": ["bhur", "bhoor"],
-}
-HINDI_ENDINGS = ("a", "i", "e")
-HINDI_FORM_MAX_ENGLISH_RANK = 20_000            # a form this common in English is left out
-
-# A sport word before a shoe word, in English or Hindi, is a running shoe: "running wale joote",
-# "sports joota", "jogging shoe". The qualifier is required: plain "joote" names no category.
-FOOTWEAR_QUALIFIERS = ("running", "sports", "sport", "jogging")
-FOOTWEAR_LINKS = ("", "wale", "wala", "waale", "vale")
-FOOTWEAR_NOUNS = ("joote", "joota", "jute", "juta", "shoes", "shoe")
-
-# Hindi size words count only beside a size cue ("chhota size", "size bada"): alone, "chhota"
-# and "bada" just mean small and big.
-HINDI_SIZE_WORDS = {"S": ["chhota", "chota", "chhoti", "choti"],
-                    "L": ["bada", "badi", "bade", "bara"]}
-HINDI_SIZE_CUES = ("size", "saiz")
-
-SIZE_SYNONYMS = {
-    "S": ["small"],
-    "M": ["medium", "med"],
-    "L": ["large"],
-    "XL": ["extra large", "xlarge", "x large"],
-    "XS": ["extra small", "xsmall", "x small"],
-    "XXL": ["double xl", "2xl", "xx large", "xxlarge", "double extra large",
-            "extra extra large"],
-}
+COMMON_ENGLISH_RANK = 20_000       # a word more common than this in English is an English word
 
 # ----------------------------------------------------------------------------- cue words
-# Plain data for later stages. Each is a set of normalised tokens or token tuples.
-
-# Words that introduce or follow a budget ("under 1500", "1500 tak", "within Rs. 1500").
-PRICE_CUES: FrozenSet[Tuple[str, ...]] = frozenset({
-    ("under",), ("below",), ("within",), ("max",), ("maximum",), ("upto",), ("up", "to"),
-    ("less", "than"), ("not", "more", "than"), ("no", "more", "than"), ("cheaper", "than"),
-    ("budget",), ("tak",), ("se", "kam"), ("ke", "andar"), ("rs",), ("rupees",), ("rupee",),
-    ("inr",),
-    # "cap" is also a category: these cues claim it ("price cap 2000" is a budget, not a cap)
-    ("price", "cap"), ("budget", "cap"), ("spending", "cap"),
-})
-
-# Words that mark the next or previous number as a size ("size 9", "UK 10", "32 waist").
-# "saiz" and "siz" are how "size" is often spelt in Hinglish; a typo-correction cannot reach them.
-SIZE_CUES: FrozenSet[str] = frozenset({"size", "sz", "uk", "number", "waist", "saiz", "siz"})
-
-# Words that often announce a correction (Stage 4 decides what they mean in context).
-CORRECTION_WORDS: FrozenSet[str] = frozenset({
-    "oops", "whoops", "sorry", "actually", "wait", "meant", "mean", "rather", "matlab",
-    "nahi", "nahin", "instead", "change", "scratch", "no", "correction", "ignore", "disregard",
-})
+# The closed classes of grammar words (price and size cues, correction and afterthought markers) are in
+# `grammar.py`. Only the weight a cue word gets in spelling correction stays here.
 
 # Prior weight of a cue word in spelling correction (catalogue words use their row counts).
 CUE_WORD_WEIGHT = 20.0
 
-# Words that often open an afterthought ("and in navy", "oh, and size M").
-LATE_WORDS: FrozenSet[str] = frozenset({"and", "also", "aur", "plus", "oh", "additionally"})
-
-# Hindi and English filler: they carry no product constraint, so the unknown-word detector must not
-# take them for one ("mere liye dress", "uh, navy shirt"). A small closed class, like the cue sets.
-FILLER_WORDS: FrozenSet[str] = frozenset({
-    "uh", "um", "umm", "hmm", "hm", "er", "erm", "ah", "ok", "okay", "yeah",
-    "gimme", "lemme", "wanna", "gonna", "gotta", "plz", "pls", "yo", "bro", "dude", "kindly", "hii",
-    "liye", "mere", "mujhe", "chahiye", "chahie", "dikhao", "dikha", "dikhana", "milega", "milegi",
-    "hai", "hain", "kya", "aapke", "aapka", "paas", "bhaiya", "bhai", "yaar", "na",
-    "wala", "wali", "wale", "ka", "ki", "ke", "ko", "se", "mein", "me", "baat", "kuch",
-})
-
 # ----------------------------------------------------------------------------- data types
 
-_PRIORITY = {"exact": 0, "variant": 1, "synonym": 2}
+_PRIORITY = {"exact": 0, "variant": 1, "synonym": 2, "generated": 3}
+
+DEFAULT_GENERATED_PATHS = (Path(__file__).resolve().parent / "data" / "generated_lexicon.json",
+                           Path(__file__).resolve().parent / "data" / "wikidata_lexicon.json")
+
+
+def load_generated(paths: Optional[Sequence[Path]] = None) -> Dict[str, Dict[str, List[str]]]:
+    """The synonyms built from public sources (`scripts/build_wordnet_lexicon.py`: WordNet;
+    `scripts/build_wikidata_lexicon.py`: Wikidata), merged: {"category": {value: [words]},
+    "colour": {...}}. A missing or unreadable file adds nothing."""
+    merged: Dict[str, Dict[str, List[str]]] = {}
+    for path in (paths or DEFAULT_GENERATED_PATHS):
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for slot in ("category", "colour"):
+            for value, words in data.get(slot, {}).items():
+                known = merged.setdefault(slot, {}).setdefault(value, [])
+                known += [w for w in words if w not in known]
+    # A word two sources give to different values is ambiguous: drop it from both.
+    for slot, table in merged.items():
+        claims: Dict[str, int] = {}
+        for words in table.values():
+            for w in words:
+                claims[w] = claims.get(w, 0) + 1
+        for value in table:
+            table[value] = [w for w in table[value] if claims[w] == 1]
+    return merged
 
 
 @dataclass(frozen=True)
@@ -252,37 +140,21 @@ def _spellings(parts: Sequence[str]) -> Set[Tuple[str, ...]]:
     return keys
 
 
-def _generated_phrases() -> List[Tuple[str, str, str]]:
-    """(phrase, slot, value) made by rule from the tables above, rather than listed one by one."""
-    out: List[Tuple[str, str, str]] = []
-    for value, phrases in SHADE_SYNONYMS.items():
-        out += [(p, "colour", value) for p in phrases]
-    for value, shades in COLOUR_WORD_SHADES.items():
-        out += [(f"{shade} {word}", "colour", value) for shade in shades for word in _COLOUR_WORDS]
-    english = english_words()
-    for value, stems in HINDI_COLOUR_STEMS.items():
-        for form in (stem + ending for stem in stems for ending in HINDI_ENDINGS):
-            rank = english.rank(form)
-            if rank is None or rank > HINDI_FORM_MAX_ENGLISH_RANK:
-                out.append((form, "colour", value))
-    for q in FOOTWEAR_QUALIFIERS:
-        for link in FOOTWEAR_LINKS:
-            for noun in FOOTWEAR_NOUNS:
-                out.append((" ".join(w for w in (q, link, noun) if w), "category", "running shoes"))
-    for value, words in HINDI_SIZE_WORDS.items():
-        for word in words:
-            for cue in HINDI_SIZE_CUES:
-                out += [(f"{word} {cue}", "size", value), (f"{cue} {word}", "size", value)]
-    return out
-
-
 # ----------------------------------------------------------------------------- the lexicon
 
 class Lexicon:
     def __init__(self, rows: Iterable[Dict[str, str]], config: Optional[VocabConfig] = None,
                  spelling: Optional[SpellingConfig] = None,
-                 learned: Optional[Dict[str, Tuple[str, str]]] = None):
+                 learned: Optional[Dict[str, Tuple[str, str]]] = None,
+                 generated: Optional[Dict[str, Dict[str, List[str]]]] = None,
+                 hinglish: object = "auto"):
+        """`generated` are WordNet-built synonyms; None loads the shipped file, {} uses none."""
         rows = list(rows)
+        self._generated = load_generated() if generated is None else generated
+        if hinglish == "auto":
+            from .translate import HinglishDictionary
+            hinglish = HinglishDictionary.load()
+        self.hinglish = hinglish or None            # romanised Hindi -> English (translate.py)
         self.config = config or DEFAULT_CONFIG.vocab
         self.categories: FrozenSet[str] = frozenset(r["category"] for r in rows)
         self.colours: FrozenSet[str] = frozenset(r["colour"] for r in rows)
@@ -301,18 +173,19 @@ class Lexicon:
         self._table: Dict[Tuple[str, ...], _Entry] = {}
         self._build()
         self._add_learned(learned or {})
+        self._qualifiers: Dict[str, str] = self._build_qualifiers()
         self.known_words: FrozenSet[str] = frozenset(
             {w for key in self._table for w in key}
-            | {w for cue in PRICE_CUES for w in cue} | SIZE_CUES | CORRECTION_WORDS | LATE_WORDS
-            | FILLER_WORDS)
+            | {w for cue in PRICE_CEILING_CUES for w in cue} | SIZE_CUES | CORRECTION_MARKER_WORDS | AFTERTHOUGHT_WORDS
+            | SIZE_WORDS)
         self.catalogue_words: FrozenSet[str] = frozenset(
             w for r in rows for text in (r.get("title", ""), r.get("description", ""))
             for w in re.findall(r"[a-z]+", text.lower()))
         self.word_weights = self._word_weights(rows)
         # Cue words ("size", "under", "sorry") are corrected too: "saiz 10" is still a size. They
         # join the vocabulary with a small weight so a product word is never pulled towards them.
-        cue_words = ({w for cue in PRICE_CUES for w in cue} | SIZE_CUES | CORRECTION_WORDS
-                     | LATE_WORDS)
+        cue_words = ({w for cue in PRICE_CEILING_CUES for w in cue} | SIZE_CUES | CORRECTION_MARKER_WORDS
+                     | AFTERTHOUGHT_WORDS)
         weights = dict(self.word_weights)
         for w in cue_words:
             weights.setdefault(w, CUE_WORD_WEIGHT)
@@ -329,6 +202,7 @@ class Lexicon:
             "exact": self.config.confidence_exact,
             "variant": self.config.confidence_variant,
             "synonym": self.config.confidence_synonym,
+            "generated": self.config.confidence_generated,
             "learned": self.config.confidence_learned,
         }
 
@@ -366,6 +240,8 @@ class Lexicon:
                     rows_with[w] += 1
         weights: Dict[str, float] = {w: float(n) for w, n in rows_with.items() if w}
         for key, entry in self._table.items():
+            if entry.kind in ("generated", "learned"):      # guesses are never spelling targets
+                continue
             for w in key:
                 for part in re.split(r"[\s\-]+", w):
                     if part.isalpha() and part not in weights:
@@ -395,22 +271,11 @@ class Lexicon:
         for value in self.letter_sizes:
             collect(value, "size", value, "exact")
 
-        for value, phrases in CATEGORY_SYNONYMS.items():
-            if value in self.categories:
-                for phrase in phrases:
-                    collect(phrase, "category", value, "synonym", inflect=True)
-        for value, phrases in COLOUR_SYNONYMS.items():
-            if value in self.colours:
-                for phrase in phrases:
-                    collect(phrase, "colour", value, "synonym")
-        for value, phrases in SIZE_SYNONYMS.items():
-            if value in self.letter_sizes:
-                for phrase in phrases:
-                    collect(phrase, "size", value, "synonym")
-        for phrase, slot, value in _generated_phrases():
-            known = {"category": self.categories, "colour": self.colours, "size": self.letter_sizes}
-            if value in known[slot]:
-                collect(phrase, slot, value, "synonym")
+        for slot, known in (("category", self.categories), ("colour", self.colours)):
+            for value, phrases in self._generated.get(slot, {}).items():
+                if value in known:
+                    for phrase in phrases:
+                        collect(phrase, slot, value, "generated", inflect=(slot == "category"))
 
         resolved: Set[Tuple[str, ...]] = set()
         for rank in sorted(set(_PRIORITY.values())):
@@ -427,7 +292,19 @@ class Lexicon:
                 else:
                     self.conflicts.append((key, meanings))
 
-    # -- queries -----------------------------------------------------------------------------
+    def _build_qualifiers(self) -> Dict[str, str]:
+        """qualifier word -> category, read off the catalogue's own category names. "running" is in the
+        name of one category only, "running shoes", so "running sneakers" or "running sandals" means that
+        category. Nothing here is a typed word: a qualifier is any word of a multi-word category name
+        other than its last word, used by that one category, and not already a catalogue word."""
+        owners: Dict[str, set] = {}
+        for category in self.categories:
+            words = re.split(r"[\s-]+", category.lower())
+            for word in words[:-1]:
+                owners.setdefault(word, set()).add(category)
+        named = {key[0] for key in self._table if len(key) == 1}      # words that mean something alone
+        return {w: next(iter(cs)) for w, cs in owners.items()
+                if len(cs) == 1 and len(w) >= 4 and w not in named and w.isalpha()}
 
     def lookup(self, tokens: Sequence[Token], i: int) -> Optional[PhraseMatch]:
         """The longest known phrase starting at tokens[i], or None.
@@ -435,12 +312,32 @@ class Lexicon:
         A phrase of two or more words is still one phrase when a comma or full stop sits inside
         it ("navy, blue", "t, shirt", "extra, large"): the whole phrase has to be a known one,
         so a pause between two separate values ("black, white") is not merged."""
+        qualified = self._qualified_category(tokens, i)       # "running sneakers" is "running shoes"
+        if qualified:
+            return qualified
+        spoken = read_size(tokens, i, self.letter_sizes)          # "extra large", "2xl", "small"
+        if spoken:
+            return PhraseMatch("size", spoken[0], spoken[1], "synonym", self._confidence["synonym"])
         limit = min(self._max_phrase_len, len(tokens) - i)
         for n in range(limit, 0, -1):
             entry = self._table.get(tuple(t.text for t in tokens[i:i + n]))
             if entry:
                 return PhraseMatch(entry.slot, entry.value, n, entry.kind,
                                    self._confidence[entry.kind])
+        return None
+
+    def _qualified_category(self, tokens: Sequence[Token], i: int) -> Optional["PhraseMatch"]:
+        """A qualifier of one category right before a word that reads as ANOTHER category of the same
+        kind, one that has the same sizes ("running" before "sneakers": both have shoe sizes), names the
+        qualified category. A guess: confidence of a generated word, never an early commit."""
+        target = self._qualifiers.get(tokens[i].text)
+        if not target or i + 1 >= len(tokens):
+            return None
+        following = self.lookup(tokens, i + 1)
+        if (following and following.slot == "category" and following.value != target
+                and self.sizes_for_category(following.value) == self.sizes_for_category(target)):
+            return PhraseMatch("category", target, 1 + following.length, "generated",
+                               self._confidence["generated"])
         return None
 
     def category_has_sizes(self, category: str) -> bool:

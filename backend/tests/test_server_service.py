@@ -198,12 +198,12 @@ class ReplayTest(ServiceTestCase):
         self.assertEqual(events[-1]["final_product_id"], "P0081")
 
     def test_an_example_is_scored_with_the_kits_scorer(self):
-        events = list(self.service.replay(example="dev-0004"))
+        events = list(self.service.replay(example="dev-0006"))
         evaluation = events[-1]["evaluation"]
-        self.assertEqual(events[0]["request_id"], "dev-0004")
+        self.assertEqual(events[0]["request_id"], "dev-0006")
         self.assertTrue(evaluation["correct"])
         self.assertEqual((evaluation["early_words"], evaluation["wrong_commits"]), (2, 0))
-        self.assertAlmostEqual(evaluation["score"], 0.4 + 0.6 * 2 / 15)
+        self.assertAlmostEqual(evaluation["score"], 0.4 + 0.6 * 2 / 12)
 
     def test_bad_requests_are_rejected_before_anything_streams(self):
         self.assertError(400, "bad_request", self.service.replay)
@@ -233,9 +233,9 @@ class ExamplesAndResultsTest(ServiceTestCase):
         self.assertError(404, "unknown_set", self.service.results, "nope")
 
     def test_example_detail_has_the_gold_answer(self):
-        detail = self.service.example_detail("dev-0004")
-        self.assertEqual((detail["target"], detail["gold_filters"]["brand"]), ("P0206", "Strydo"))
-        self.assertEqual(detail["target_product"]["product_id"], "P0206")
+        detail = self.service.example_detail("dev-0006")
+        self.assertEqual((detail["target"], detail["gold_filters"]["brand"]), ("P0982", "Sonquil"))
+        self.assertEqual(detail["target_product"]["product_id"], "P0982")
 
     def test_results_match_the_committed_report(self):
         result = self.service.results("dev")
