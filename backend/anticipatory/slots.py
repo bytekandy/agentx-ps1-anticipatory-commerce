@@ -29,7 +29,7 @@ from .correction import correct_words
 from .grammar import (CURRENCY_MARKS, NEGATIONS_THAT_TURN_A_FLOOR_INTO_A_CEILING,
                       PRICE_CEILING_CUES, PRICE_CEILING_CUES_AFTER_NUMBER, PRICE_CUES_ONLY_AFTER_A_NUMBER,
                       PRICE_FLOOR_CUES, SIZE_CUES, UNITS_THAT_ARE_NOT_SIZES,
-                      WORDS_BETWEEN_A_PRICE_CUE_AND_ITS_NUMBER)
+                      WORDS_BETWEEN_A_NEGATION_AND_A_FLOOR_CUE, WORDS_BETWEEN_A_PRICE_CUE_AND_ITS_NUMBER)
 from .lexicon import Lexicon
 from .numbers import NumberReading, read_number
 from .tokens import Token
@@ -310,10 +310,19 @@ def _cue_before(tokens, start) -> Optional[Tuple[str, Optional[str]]]:
                 and (best is None or n > len(best[0])):
             best = (cue, slot)
     if best and best[1] == "min_price":
-        before = j - len(best[0])
-        if before >= 0 and tokens[before].text in NEGATIONS_THAT_TURN_A_FLOOR_INTO_A_CEILING and not tokens[before].clause_end:
-            return "price", "max_price"             # "nothing above 2000" is a budget
+        if _negated_before(tokens, j - len(best[0])):
+            return "price", "max_price"             # "nothing above 2000", "can't pay more than 2000"
     return ("price", best[1]) if best else None
+
+
+def _negated_before(tokens, last) -> bool:
+    """A negation within a few words up to `last`, with no pause between it and the cue."""
+    for i in range(last, max(-1, last - WORDS_BETWEEN_A_NEGATION_AND_A_FLOOR_CUE - 1), -1):
+        if tokens[i].text in NEGATIONS_THAT_TURN_A_FLOOR_INTO_A_CEILING:
+            return True
+        if tokens[i].clause_end:
+            return False
+    return False
 
 
 def cue_awaiting_number(tokens: Sequence[Token]) -> bool:
@@ -351,7 +360,7 @@ def _postfix_price_slot(tokens, end) -> Optional[str]:
     """"max_price" if a price cue follows the number ("1500 tak"), else None."""
     if end > 0 and tokens[end - 1].clause_end:
         return None
-    following = tuple(t.text for t in tokens[end:end + 2])
+    following = tuple(t.text for t in tokens[end:end + max(len(cue) for cue in PRICE_CEILING_CUES_AFTER_NUMBER)])
     for cue in PRICE_CEILING_CUES_AFTER_NUMBER:
         if following[:len(cue)] == cue:
             return "max_price"

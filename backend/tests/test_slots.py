@@ -199,6 +199,22 @@ class PriceTest(SlotsTestCase):
         self.assertSlot("watch not more than 2000", "max_price", 2000)
         self.assertSlot("watch more than 2000", "min_price", 2000)
 
+    def test_a_negation_shortly_before_a_floor_cue_makes_a_budget(self):
+        for text in ("I can't pay more than 2000", "can't go above 2000", "it shouldn't cost more than 2000",
+                     "I do not want to spend more than 2000", "won't pay over 2000", "nothing above 2000"):
+            with self.subTest(text=text):
+                self.assertSlot("watch " + text, "max_price", 2000)
+                self.assertEqual([m for m in self.read("watch " + text) if m.slot == "min_price"], [])
+
+    def test_a_pause_or_a_far_negation_leaves_a_floor_alone(self):
+        for text in ("watch, not black, above 2000", "I never liked the old one at all really so above 2000"):
+            with self.subTest(text=text):
+                self.assertSlot(text, "min_price", 2000)
+
+    def test_hindi_not_more_than_after_the_number(self):
+        for text in ("2000 se zyada nahi", "2000 se jyada nahi"):
+            self.assertSlot("watch " + text, "max_price", 2000)
+
     def test_bare_price_is_a_weaker_max_price(self):
         bare = self.assertSlot("black watch 2000", "max_price", 2000)
         self.assertEqual(bare.via, "bare")

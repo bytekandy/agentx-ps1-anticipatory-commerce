@@ -47,13 +47,13 @@ Measured on the dev set, on the machine that generated this file (timings vary a
 |  |  |
 |---|---|
 | language model calls per request | 0 (rules, a 22-weight logistic regression, a word list) |
-| per-word latency, mean / median / p95 / p99 / max | 0.108 / 0.099 / 0.181 / 0.481 / 0.574 ms |
-| CPU per request (the whole request, including searches) | 2.33 ms |
+| per-word latency, mean / median / p95 / p99 / max | 0.109 / 0.099 / 0.181 / 0.480 / 0.573 ms |
+| CPU per request (the whole request, including searches) | 2.34 ms |
 | cold start (fresh interpreter to a ready agent: imports, vocabulary, word list, model; median of 3) | 165 ms |
 | memory (process peak, with all agents and data loaded) | 58 MB |
 | searches per request | 1.12 |
 | extrapolated: one million requests on one core | 0.6 CPU-hours, no per-request API cost |
-| size on disk: code / word list / risk model | 160 KB / 912 KB / 0.8 KB |
+| size on disk: code / word list / risk model | 161 KB / 912 KB / 0.8 KB |
 | dependencies | Python 3.14, standard library only |
 
 ## dev_extra
@@ -61,9 +61,9 @@ Measured on the dev set, on the machine that generated this file (timings vary a
 |  | our agent | kit baseline |
 |---|---|---|
 | requests | 150 |  |
-| accuracy (right final answer) | 0.980 | 0.727 |
+| accuracy (right final answer) | 1.000 | 0.727 |
 | wrong early commits | 0 in 0 requests | 0 |
-| **score** | **42.5** | 28.7 |
+| **score** | **43.3** | 28.7 |
 | score of a perfect early committer (ceiling) | 55.4 |  |
 | earliness (share of the request still to come at the first right commit) | 6.2% | 0.0% |
 | searches per request (the first is free) | 1.19 | 1.19 |
@@ -107,19 +107,19 @@ Baseline = the organisers' agent that waits for the whole request. Our floor, a 
 | lowercase_brand | 1 | 1.000 | 0 | 0.0% | 40.0 |
 | lowercase_start | 2 | 1.000 | 0 | 6.2% | 41.8 |
 | multiword_brand | 1 | 1.000 | 0 | 0.0% | 40.0 |
-| negation | 7 | 0.714 | 0 | 0.0% | 28.3 |
+| negation | 7 | 1.000 | 0 | 0.0% | 39.7 |
 | negation_phrase | 1 | 1.000 | 0 | 0.0% | 40.0 |
 | no_brand | 2 | 1.000 | 0 | 0.0% | 38.0 |
 | no_budget | 2 | 1.000 | 0 | 22.2% | 53.3 |
 | number_first | 1 | 1.000 | 0 | 0.0% | 38.0 |
-| number_words | 39 | 0.949 | 0 | 3.4% | 39.4 |
+| number_words | 39 | 1.000 | 0 | 3.4% | 41.4 |
 | odd_ceiling | 1 | 1.000 | 0 | 23.1% | 51.8 |
 | order_swapped | 4 | 1.000 | 0 | 24.0% | 54.4 |
 | order_variation | 3 | 1.000 | 0 | 1.9% | 41.1 |
 | plain | 1 | 1.000 | 0 | 0.0% | 40.0 |
 | plural_category | 1 | 1.000 | 0 | 0.0% | 38.0 |
 | polite | 4 | 1.000 | 0 | 1.2% | 40.7 |
-| price_ceiling | 20 | 0.950 | 0 | 9.2% | 42.7 |
+| price_ceiling | 20 | 1.000 | 0 | 9.2% | 44.7 |
 | price_first | 3 | 1.000 | 0 | 0.0% | 39.3 |
 | price_phrase | 2 | 1.000 | 0 | 0.0% | 39.0 |
 | price_phrasing | 9 | 1.000 | 0 | 1.3% | 39.5 |
@@ -132,7 +132,7 @@ Baseline = the organisers' agent that waits for the whole request. Our floor, a 
 | size_abbrev | 3 | 1.000 | 0 | 2.0% | 41.2 |
 | size_change | 6 | 1.000 | 0 | 0.0% | 40.0 |
 | size_correction | 3 | 1.000 | 0 | 7.4% | 44.4 |
-| size_first | 4 | 0.750 | 0 | 10.0% | 35.5 |
+| size_first | 4 | 1.000 | 0 | 10.0% | 45.5 |
 | size_word | 2 | 1.000 | 0 | 16.7% | 50.0 |
 | size_words | 11 | 1.000 | 0 | 0.0% | 40.0 |
 | slang_currency | 1 | 1.000 | 0 | 23.1% | 53.8 |
@@ -143,24 +143,20 @@ Baseline = the organisers' agent that waits for the whole request. Our floor, a 
 | urgency | 1 | 1.000 | 0 | 0.0% | 40.0 |
 | plain | 1 | 1.000 | 0 | 0.0% | 40.0 |
 
-Filters reported at the last word (150 requests): category 0.97, colour 0.99, size 1.00, brand 1.00, max_price 0.87. (A price that ends the request is still growing at that word; `finish()` settles it, so these understate the final reading.)
+Filters reported at the last word (150 requests): category 0.97, colour 0.99, size 1.00, brand 1.00, max_price 0.89. (A price that ends the request is still growing at that word; `finish()` settles it, so these understate the final reading.)
 
 ### Requests with a wrong final answer or a wrong early commit
 
-| id | tags | request | final | target | wrong commits |
-|---|---|---|---|---|---|
-| exA-040 | size_first, number_words | `28 waist black jeans from Urbanyx, shouldn't cost more than two thousand` | P0454 | P0392 | 0 |
-| exB-006 | negation, price_ceiling | `Kudova green running shoes, size 8, and I can't pay more than 2000` | P0024 | P0043 | 0 |
-| exB-037 | number_words, negation | `black Pacevo sneakers in 10, can't go above six thousand rupees` | P0130 | P0125 | 0 |
+None.
 
 ## dev_extra_brutal
 
 |  | our agent | kit baseline |
 |---|---|---|
 | requests | 150 |  |
-| accuracy (right final answer) | 0.533 | 0.047 |
+| accuracy (right final answer) | 0.567 | 0.047 |
 | wrong early commits | 0 in 0 requests | 0 |
-| **score** | **20.9** | 1.8 |
+| **score** | **22.3** | 1.8 |
 | score of a perfect early committer (ceiling) | 56.5 |  |
 | earliness (share of the request still to come at the first right commit) | 0.0% | 0.0% |
 | searches per request (the first is free) | 1.20 | 1.03 |
@@ -171,24 +167,24 @@ Baseline = the organisers' agent that waits for the whole request. Our floor, a 
 
 | tag | requests | accuracy | wrong commits | earliness | score |
 |---|---|---|---|---|---|
-| correction | 36 | 0.583 | 0 | 0.0% | 23.1 |
-| distractor_number | 101 | 0.535 | 0 | 0.0% | 20.9 |
-| filler | 40 | 0.575 | 0 | 0.0% | 22.8 |
-| hesitation | 30 | 0.533 | 0 | 0.0% | 20.6 |
-| indirect_category | 25 | 0.600 | 0 | 0.0% | 24.0 |
-| indirect_colour | 10 | 0.400 | 0 | 0.0% | 15.4 |
+| correction | 36 | 0.639 | 0 | 0.0% | 25.3 |
+| distractor_number | 101 | 0.564 | 0 | 0.0% | 22.1 |
+| filler | 40 | 0.600 | 0 | 0.0% | 23.8 |
+| hesitation | 30 | 0.533 | 0 | 0.0% | 20.5 |
+| indirect_category | 25 | 0.640 | 0 | 0.0% | 25.6 |
+| indirect_colour | 10 | 0.600 | 0 | 0.0% | 23.4 |
 | key_fact_last | 4 | 0.500 | 0 | 0.0% | 19.5 |
 | key_last | 3 | 0.667 | 0 | 0.0% | 26.7 |
-| long_opener | 51 | 0.588 | 0 | 0.0% | 23.1 |
+| long_opener | 51 | 0.627 | 0 | 0.0% | 24.7 |
 | negation | 52 | 0.481 | 0 | 0.0% | 18.7 |
-| number_words | 40 | 0.600 | 0 | 0.0% | 23.7 |
+| number_words | 40 | 0.650 | 0 | 0.0% | 25.6 |
 | odd_price | 5 | 0.400 | 0 | 0.0% | 16.0 |
-| roundabout_price | 30 | 0.400 | 0 | 0.0% | 15.5 |
+| roundabout_price | 30 | 0.500 | 0 | 0.0% | 19.5 |
 | spelling_variant | 2 | 1.000 | 0 | 0.0% | 40.0 |
 | synonym | 25 | 0.360 | 0 | 0.0% | 13.8 |
-| typo | 146 | 0.541 | 0 | 0.0% | 21.3 |
+| typo | 146 | 0.568 | 0 | 0.0% | 22.4 |
 
-Filters reported at the last word (150 requests): category 0.66, colour 0.62, size 0.90, brand 0.92, max_price 0.65. (A price that ends the request is still growing at that word; `finish()` settles it, so these understate the final reading.)
+Filters reported at the last word (150 requests): category 0.66, colour 0.62, size 0.90, brand 0.92, max_price 0.67. (A price that ends the request is still growing at that word; `finish()` settles it, so these understate the final reading.)
 
 ### Requests with a wrong final answer or a wrong early commit
 
@@ -198,9 +194,7 @@ Filters reported at the last word (150 requests): category 0.66, colour 0.62, si
 | xbA-006 | typo, odd_price, correction, filler | `Rs. 2,0oo max for a rukksack from Urbnyx, olive, no sorry, green, hmm, for my trip to Goa on the 3rd` | P0926 | P0896 | 0 |
 | xbA-010 | typo, indirect_colour, indirect_category, distractor_number | `crimson ruksak by Urbaniks please, I have been hunting for it since 2019 and, hmm, nobody stocks it` | P0961 | P0895 | 0 |
 | xbA-011 | typo, long_opener, negation, distractor_number | `his coach keeps shouting about the sun during practice so please find a wite capp from Lumsy, not the black one, he is 9 years old` | P0934 | P0929 | 0 |
-| xbA-012 | indirect_colour, typo, filler, roundabout_price | `wheatish baseball capp, Pasevo, hmm that is the brand right, and no I will not pay a paisa more than five hundred, my pocket money ends on the 30th` | P0950 | P0948 | 0 |
 | xbA-015 | long_opener, distractor_number, typo, filler | `my sister's engagement is on the 12th and I am the one who forgot the gift, ya, so like, a navi baseball hat from Loomsy, six hundred is my ceiling` | P0935 | P0954 | 0 |
-| xbA-017 | long_opener, distractor_number, roundabout_price, number_words | `after my 2 old caps vanished from the gym locker I do not want to spend more than four hundred on this one, a reed Urbnyx cap` | P0932 | P0961 | 0 |
 | xbA-019 | typo, distractor_number, indirect_colour, negation | `need a baseball capp for my nephew turning 7 on Sunday, hmm, crimson colour, Loomzy brand, not Pacevo or Urbanyx, please` | P0961 | P0935 | 0 |
 | xbA-020 | typo, number_words, roundabout_price, filler | `rd Pacvo capp, about three and a half hundred max, you know, the pocket money from my 2 uncles` | P1061 | P0970 | 0 |
 | xbA-021 | typo, indirect_category, long_opener, distractor_number | `wedding of my college friend is on the 20th and I want a gwon, blak, Mehrn, medum, and uh, nothing above fifteen hundred` | P0543 | P0544 | 0 |
@@ -219,11 +213,10 @@ Filters reported at the last word (150 requests): category 0.66, colour 0.62, si
 | xbA-048 | typo, correction, distractor_number, key_last | `Stryd0 hudi, navy... no wait, olive, no no, sorry, navy was right, and size XL please, the kind my 2 brothers wear` | P0878 | P0696 | 0 |
 | xbA-051 | typo, indirect_category, filler, odd_price | `umm blk windcheater by Zentrail, uh, XL, and it should cost 3,7oo or less, I keep losing my receipts, 4 so far` | P0713 | P0745 | 0 |
 | xbA-052 | typo, negation, distractor_number, filler | `olve jaket, North-weft, XL, not brown, for the cold evenings of my morning walks, I am 67 hmm` | P0779 | P0721 | 0 |
-| xbA-053 | roundabout_price, number_words, typo, indirect_category | `Not going above thirty five hundred in any case, for an Urbnyx bomber jaket, blck, and I wear xtra small` | P0765 | P0730 | 0 |
+| xbA-053 | roundabout_price, number_words, typo, indirect_category | `Not going above thirty five hundred in any case, for an Urbnyx bomber jaket, blck, and I wear xtra small` | P0731 | P0730 | 0 |
 | xbA-054 | typo, long_opener, negation, distractor_number | `hey, I am a tiny person so extra small, Urbnyx, olive colour, nope not navy, jaket, nothing has fitted since 2018` | P0717 | P0734 | 0 |
 | xbA-057 | indirect_colour, typo, filler, negation | `the chocolate coloured jaket from Urbnyx, you know the sporty ones, and my size is XXL, as in double extra large, not XL` | P0780 | P0790 | 0 |
 | xbA-058 | long_opener, distractor_number, number_words, typo | `I have gained a bit around the waist since my wedding in 2019, haha, so thirty six, Northwaft blu denims please` | P0462 | P0407 | 0 |
-| xbA-063 | indirect_colour, indirect_category, typo, number_words | `charcol denims from Tanaro, thirty six waist, and I do not want to spend more than fifteen hundred, my bonus comes on the 28th` | P0424 | P0411 | 0 |
 | xbA-068 | typo, filler, roundabout_price, number_words | `Tanaro kurtaa in marun, xtra small, hmm, and it would be below eleven hundred I hope, shaadi on the 7th` | P0554 | P0553 | 0 |
 | xbA-070 | typo, correction, filler, distractor_number | `grin kurtha from Mehrin, size medium, oh no wait, small, yes small, my brother is 5 foot 2` | P0600 | P0559 | 0 |
 | xbA-072 | typo, filler, negation, distractor_number | `hmm, a kurtta in extra large, bej colour, Kesar Loom brand, not Tanaro, because I have worn Tanaro since 2016 and want a change` | P0568 | P0573 | 0 |
@@ -247,13 +240,11 @@ Filters reported at the last word (150 requests): category 0.66, colour 0.62, si
 | xbB-030 | long_opener, distractor_number, typo, synonym | `My daughter is 12 and super tiny, so a crimsen Pacevo tee in, uh, extra small, thanks a lot` | P0635 | P0266 | 0 |
 | xbB-032 | synonym, typo, correction, distractor_number | `need choclate sandles, not shoes, size nine no sorry eight, it's for my dad's 60th birthday on the 5th` | P0169 | P0216 | 0 |
 | xbB-034 | long_opener, distractor_number, typo, hesitation | `I cannot be seen in public until I find Strydo track pnts in gry, hmm, and my waist is 40 inches so double extra large, XXL` | P0811 | P0816 | 0 |
-| xbB-040 | long_opener, distractor_number, typo, correction | `OK listen, on the 7th I start my new job at a gym, so a Strydo nvy track pant, hmm, large, and I won't pay more than twelve hundred, no wait, eleven hundred` | P0801 | P0809 | 0 |
 | xbB-043 | synonym, typo, hesitation, negation | `Hello, uh, wristwach from Tikra please, the shiny steel colour, which is silver I suppose, not the gold one my uncle has, he bought it in 1998` | P1032 | P1015 | 0 |
 | xbB-046 | synonym, typo, roundabout_price, distractor_number | `Trackies in navi from Zentral, hmm, extra small, and honestly nothing above seventeen hundred, my last pair was 2100 and ripped` | P0839 | P0842 | 0 |
 | xbB-053 | hesitation, typo, roundabout_price, key_fact_last | `Okay, hmm, Loomsy, navi sneekers, and my budget is around five thousand max, not a rupee more, size eight, hope that works` | P0109 | P0087 | 0 |
 | xbB-054 | synonym, typo, negation, distractor_number | `Wanted Stridoh midnight blak track pants, not the cheap 999 kind my brother bought, extra small please` | P0834 | P0822 | 0 |
-| xbB-055 | distractor_number, typo, roundabout_price, number_words | `My 8 year old nephew keeps stealing my stuff so please find me Kudova blu running shooz, size 7, and I won't pay more than two thousand rupees, not the pricey 4k pair` | P0193 | P0046 | 0 |
-| xbB-057 | typo, correction, roundabout_price, distractor_number | `Kudova blck sneekers, size nine, no sorry, ten, and I do not want to spend more than six thousand, last time I paid 7500 and my father shouted` | P0101 | P0146 | 0 |
+| xbB-055 | distractor_number, typo, roundabout_price, number_words | `My 8 year old nephew keeps stealing my stuff so please find me Kudova blu running shooz, size 7, and I won't pay more than two thousand rupees, not the pricey 4k pair` | P0207 | P0046 | 0 |
 | xbB-061 | long_opener, hesitation, typo, negation | `Um hello, my sister and I are both about 5 foot 2 so I need a, uh, whight shert, formal kind, not a tee, in small` | P0339 | P0352 | 0 |
 | xbB-062 | long_opener, distractor_number, typo, number_words | `Birthday gift for dad who turns 60 on the 9th, he likes browm, Tanaro, a walit, ahh, budget, fourteen fifty at the most` | P1048 | P1073 | 0 |
 | xbB-063 | synonym, typo, negation, distractor_number | `hmm, trainers for running, Kudova, off-whyte, siz eight, not the black one I saw yesterday, my old pair died on the 3rd of march` | P0105 | P0020 | 0 |
@@ -261,7 +252,7 @@ Filters reported at the last word (150 requests): category 0.66, colour 0.62, si
 | xbB-067 | correction, roundabout_price, typo, number_words | `ugh this month I am broke, so keep it under 2500, no wait, nineteen hundred max, Kudova navi runing shooz, size nine` | P0209 | P0052 | 0 |
 | xbB-068 | negation, hesitation, typo, number_words | `Don't show me red, hmm, blak only, from Northweft, a tee, and the size is two XL, my last 3 purchases were Loomsy and shrank` | P0258 | P0259 | 0 |
 | xbB-069 | typo, negation, hesitation, distractor_number | `Hmm, those Strydo sandal things in dark navi, you know, not black, ten size, like one-zero, I was last there in 2022 and they had them` | P0186 | P0191 | 0 |
-| xbB-070 | typo, synonym, number_words, distractor_number | `blk Horavo timepiece please, and I can't go above twenty five hundred, the 4849 one is way too much` | P1009 | P1038 | 0 |
+| xbB-070 | typo, synonym, number_words, distractor_number | `blk Horavo timepiece please, and I can't go above twenty five hundred, the 4849 one is way too much` | P1037 | P1038 | 0 |
 | xbB-071 | synonym, typo, distractor_number, key_fact_last | `Wife says I buy too many shoes but my 2 old pairs are finished, so kicks for runing please, Strydoo, bluu, eleven` | P0082 | P0040 | 0 |
 | xbB-075 | typo, negation, correction, distractor_number | `Smoky gery Pacevo tee, uh, not a polo, and the size small, no wait, extra small, thanks, Diwali sale starts the 3rd right` | P0861 | P0234 | 0 |
 
@@ -377,7 +368,7 @@ Baseline = the organisers' agent that waits for the whole request. Our floor, a 
 | odd_number | 3 | 0.667 | 0 | 0.0% | 26.0 |
 | odd_price | 1 | 1.000 | 0 | 0.0% | 40.0 |
 | price_k | 3 | 1.000 | 0 | 0.0% | 40.0 |
-| price_roundabout | 14 | 0.714 | 0 | 0.0% | 27.6 |
+| price_roundabout | 14 | 0.714 | 0 | 0.0% | 27.4 |
 | rare_colour | 3 | 1.000 | 0 | 0.0% | 39.3 |
 | rare_word | 19 | 0.632 | 0 | 0.0% | 24.1 |
 | roundabout_price | 16 | 0.562 | 0 | 0.0% | 22.4 |
@@ -446,7 +437,7 @@ Filters reported at the last word (150 requests): category 0.65, colour 0.60, si
 | hbB-052 | correction, hindi_colour, hindi_numbers, price_roundabout | `Pacevo ki track pant chahiye, kaala, nahi nahi neela wala, M size, terah sau pachaas ke andar` | P0836 | P0876 | 0 |
 | hbB-053 | long_opener, negation, typo, hindi_numbers | `mausam badal gaya hai, ab raat ko thand lagti hai, isliye Pacevo ki navy tracpants chahiye, XL size, XXL nahi, aur do hazaar se kam` | P0879 | P0878 | 0 |
 | hbB-062 | rare_word, negation, hindi_colour, hindi_numbers | `Carrafel ka kaala billfold, Ledgerly nahi, saat sau rupaye tak, jaisa 3 saal pehle liya tha` | P1032 | P1070 | 0 |
-| hbB-063 | hindi_colour, typo, hindi_numbers, price_roundabout | `bhura sa wallet chahiye, Carafel ka, sat sau se zyada nahi, jo daily use mein aaye` | P1056 | P1071 | 0 |
+| hbB-063 | hindi_colour, typo, hindi_numbers, price_roundabout | `bhura sa wallet chahiye, Carafel ka, sat sau se zyada nahi, jo daily use mein aaye` | P1064 | P1071 | 0 |
 | hbB-064 | hindi_colour, rare_word, negation, hindi_numbers | `bhai Tanaro ka bhura purse dikhao, chaudah sau pachaas se zyada nahi, aur haan colour dark chahiye, black nahi` | P1064 | P1073 | 0 |
 | hbB-070 | typo, hindi_colour, filler, hindi_numbers | `Wavlo ki kali vaach dikhao, bas, chaudah sau tak, usse mehngi nahi` | P0996 | P1025 | 0 |
 
@@ -456,6 +447,6 @@ The default asks the hand-coded rules while a value is fresh or just followed by
 
 | agent | dev score / wrong commits | dev_extra score / wrong commits | dev_extra_brutal score / wrong commits | dev_hinglish score / wrong commits | dev_hinglish_brutal score / wrong commits |
 |---|---|---|---|---|---|
-| hybrid (default) | 40.4 / 0 | 42.5 / 0 | 20.9 / 0 | 37.6 / 0 | 23.5 / 0 |
-| rules only | 40.6 / 0 | 46.5 / 0 | 20.9 / 0 | 38.2 / 0 | 23.6 / 0 |
-| learned model only | 41.0 / 0 | 42.6 / 1 | 20.9 / 0 | 38.1 / 0 | 23.6 / 0 |
+| hybrid (default) | 40.4 / 0 | 43.3 / 0 | 22.3 / 0 | 37.6 / 0 | 23.5 / 0 |
+| rules only | 40.6 / 0 | 47.3 / 0 | 22.3 / 0 | 38.2 / 0 | 23.6 / 0 |
+| learned model only | 41.0 / 0 | 44.1 / 0 | 22.3 / 0 | 38.1 / 0 | 23.6 / 0 |
