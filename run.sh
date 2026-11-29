@@ -21,6 +21,11 @@
 #   ./run.sh --api-key SECRET --cors-origin http://localhost:3000     any other option goes to `python -m server`
 #   BACKEND_PORT=9000 FRONTEND_PORT=3000 NO_BROWSER=1 ./run.sh        the same ports and switch as variables
 #
+# Help:
+#   ./run.sh --help              this text
+#   ./run.sh --tldr              the short cheat sheet: the commands you will use most
+#   ./run.sh TOOL --help         the options of one tool (evaluate, search, ask, trace, listen, report, test)
+#
 # Needs Python 3.11 or newer and curl. The first run creates backend/.venv and installs the
 # server packages into it. Ctrl-C stops both.
 set -euo pipefail
@@ -30,6 +35,31 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 root="$PWD"
 
 die() { echo "error: $*" >&2; exit 1; }
+# Help comes first, so it works before anything is installed. Only a first argument counts:
+# `./run.sh evaluate --help` is the tool's own help.
+case "${1:-}" in
+    -h|--help|help) sed -n '2,/^set /{/^#/s/^# \{0,1\}//p;}' run.sh; exit 0 ;;
+    --tldr|tldr) cat <<'TLDR'
+run.sh in short (./run.sh --help for everything)
+
+  ./run.sh                          start the page and the API, open the browser (first run sets up)
+  ./run.sh --voice                  the same, with the microphone for any browser
+  ./run.sh --no-browser             do not open a browser
+  ./run.sh --backend-port N --frontend-port N     other ports
+
+  ./run.sh evaluate --data FILE     score the agent on a test file (--limit N, --agent FILE, --log FILE)
+  ./run.sh ask "navy hoodie M under 2000"         one request, word by word, with what was understood
+  ./run.sh trace "request"          every stage on every word
+  ./run.sh search black running shoes             the catalogue search
+  ./run.sh listen                   speak a request in the terminal
+  ./run.sh report                   regenerate outputs/report.md for the five sets
+  ./run.sh test [tests.test_slots]  the tests
+
+  ./run.sh TOOL --help              the options of one tool
+  Needs Python 3.11+ and curl. Ctrl-C stops the app. More: docs/run-it.md
+TLDR
+        exit 0 ;;
+esac
 # A tool instead of the app: set up, then run it with the options it was given, untouched.
 tool="${1:-}"
 case "$tool" in
@@ -57,7 +87,7 @@ case "$tool" in
             test) cd "$root/backend"; [ $# -gt 0 ] || set -- discover -s tests -t .
                   exec "$py" -W ignore -m unittest "$@" ;;
         esac ;;
-    serve) shift ;;
+    serve) shift; case "${1:-}" in -h|--help) exec "$root/run.sh" --help ;; esac ;;
 esac
 
 backend_port="${BACKEND_PORT:-8765}"
@@ -66,7 +96,6 @@ voice_flag=()
 server_args=()
 while [ $# -gt 0 ]; do
     case "$1" in
-        -h|--help) sed -n '2,/^set /{/^#/s/^# \{0,1\}//p;}' run.sh; exit 0 ;;
         --voice) voice_flag=(--voice); shift ;;
         --no-browser) NO_BROWSER=1; shift ;;
         --backend-port|--port) [ $# -ge 2 ] || die "$1 needs a value"; backend_port="$2"; shift 2 ;;

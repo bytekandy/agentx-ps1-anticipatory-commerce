@@ -37,7 +37,7 @@ macOS, Linux, or Git Bash / WSL on Windows; Python 3.11 or newer and `curl` (the
 ./run.sh test                                                 # all 617 tests
 ```
 
-`run.sh` takes the options of each tool it runs (`evaluate`, `search`, `ask`, `trace`, `listen`, `report`, `test`) and of the server. Everything, including voice, uploading a test file, the catalogue search and troubleshooting, is in [docs/run-it.md](docs/run-it.md).
+`./run.sh --tldr` prints a short cheat sheet and `./run.sh --help` everything, so you need not read this page to use it. `run.sh` takes the options of each tool it runs (`evaluate`, `search`, `ask`, `trace`, `listen`, `report`, `test`) and of the server. Everything, including voice, uploading a test file, the catalogue search and troubleshooting, is in [docs/run-it.md](docs/run-it.md).
 
 ## The documents
 

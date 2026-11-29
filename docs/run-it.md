@@ -44,6 +44,8 @@ This also installs the speech package and downloads the 37 MB speech model into 
 
 `run.sh` is the one front door. With no word first it serves the web page. With a tool name first, it sets things up if needed and then runs that tool with **your options passed straight through**. Tools run from the folder you called them from, so a file path you type means what you typed.
 
+**Help without reading this page:** `./run.sh --tldr` prints a short cheat sheet of the commands you will use most, `./run.sh --help` prints every command and option, and `./run.sh TOOL --help` (for example `./run.sh evaluate --help`) shows the options of one tool.
+
 | Command | Runs | Example |
 |---|---|---|
 | `./run.sh` or `./run.sh serve` | the API and the page | `./run.sh --voice --no-browser` |
