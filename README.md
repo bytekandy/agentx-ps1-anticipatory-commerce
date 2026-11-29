@@ -4,128 +4,111 @@ Entry for **AgentX: The Agentic Commerce Challenge** (Techfest 2026-27, IIT Bomb
 
 ## What it does
 
-A shopping request arrives one word at a time: "black running shoes, size nine, under two thousand...". After every word the agent keeps a running reading of what the shopper wants (category, colour, size, brand, budget), and decides whether to **wait**, **search** the catalogue, or **commit** to one product right now. Committing early is rewarded, committing to the wrong product is punished harder, so the agent commits only when exactly one product matches and the estimated chance of being wrong is below the break-even point derived from the scoring formula (about 3.9%). Text only, English and Hindi-English. No language model: rules, a spelling corrector, and a small statistical model for the commit risk.
+A shopping request arrives **one word at a time**: "black running shoes, size nine, under two thousand...". After every word the agent keeps a running reading of what the shopper wants (category, colour, size, brand, budget) and decides whether to **wait**, **search** the catalogue, or **commit** to one product right now. Committing early is rewarded; committing to the wrong product is punished harder. So the agent is built to prefer being late to being wrong, and to say what it did and did not understand.
 
-How it is scored (the organisers' `evaluate.py`): 0.4 for the right final answer, plus 0.6 times the share of the request still to come at the first right commit, minus 1.0 per wrong commit, minus 0.02 per search after the first.
+It reads English, Hindi written in Roman letters (Hinglish), typos, spoken corrections ("black, no wait, white"), number words ("do hazaar tak"), and speech. It is **standard-library Python only** (no language model, no network, no installed packages), about 3 ms of CPU per request.
 
-On the public dev set: **40.4** against the kit baseline's 20.0, accuracy 0.977, no wrong early commit. On 87 extra hand-written requests with unseen phrasing: 40.1 against 31.3. On two sets written from an outside-author prompt, blind (200 requests) and brutal (97): 45.7 and 38.0 against 28.5 and 24.3. On two Hinglish sets written by an agent that never saw our code, normal (120) and brutal (80): 40.4 and 36.9 against 27.8 and 16.8. No set has a wrong early commit. These are lower than the numbers this repository first reported (43.3 on dev) on purpose: the hand-written synonym lists were removed, so the reader no longer pretends to know words only our test sets use; it understands words from public sources (WordNet, Wikidata, a Hinglish dictionary built from Dakshina, MUSE and Wiktionary) and rules, and treats the rest as unknown. The blind and brutal sets were used for development, so they are not blind tests. About 1.5 ms of CPU per request, no model API. Synonyms come from `backend/scripts/build_wordnet_lexicon.py` and `build_wikidata_lexicon.py`; there are no hand-written synonym tables. Hinglish is read word by word through the English meaning of each unknown word (`backend/anticipatory/translate.py`, built from Dakshina, MUSE and Wiktionary): on two Hinglish sets written by an agent that never saw our code, 43.1 (accuracy 1.000) and 42.5 (0.938) against kit baselines 27.8 and 16.8. Full numbers: [`backend/outputs/report.md`](backend/outputs/report.md); per-request dev output (as the organisers ask): `backend/outputs/results.jsonl`.
+How it is scored (the organisers' `evaluate.py`): 0.4 for the right final answer, plus 0.6 times the share of the request still to come at the first right commit, minus 1.0 per wrong commit, minus 0.02 per search after the first. Reading every request right and never committing early scores exactly 40.0.
+
+## Results
+
+Measured on a fresh clone with the organisers' own scorer. **No wrong early commit in any of the 900 requests.**
+
+| Test set | Requests | Score | Kit baseline | Accuracy |
+|---|---|---|---|---|
+| `dev` (the organisers' public set) | 300 | **40.4** | 20.0 | 0.977 |
+| `dev_extra` (English, moderate) | 150 | **43.3** | 28.7 | 1.000 |
+| `dev_extra_brutal` (English, very hard) | 150 | **22.3** | 1.8 | 0.567 |
+| `dev_hinglish` (Hinglish, moderate) | 150 | **37.6** | 20.8 | 0.893 |
+| `dev_hinglish_brutal` (Hinglish, very hard) | 150 | **23.5** | 5.4 | 0.607 |
+
+The four extra sets were written from scratch by writers who saw only the catalogue (see [docs/data-and-benchmarks.md](docs/data-and-benchmarks.md)). The brutal sets are meant to be hard, and they are: the agent reads about 6 in 10 right, because it does **not** pretend to know words that no public source supplies. Full numbers, per-tag tables and costs: [`backend/outputs/report.md`](backend/outputs/report.md).
+
+## Quick start
+
+macOS, Linux, or Git Bash / WSL on Windows; Python 3.11 or newer and `curl` (the agent itself needs only Python).
+
+```
+./run.sh                    # sets up on the first run, starts the page and the API, opens your browser
+./run.sh --voice            # the same, and installs the speech model so the microphone works in any browser
+./run.sh evaluate --data backend/data/dev_hinglish.jsonl     # the organisers' scorer on one set
+./run.sh ask "navy hoodie size M under 2000"                  # one request in the terminal, word by word
+./run.sh trace "beige Loomsy sneakers size 10 under 3000 please"     # every stage on every word
+./run.sh test                                                 # all 616 tests
+```
+
+`run.sh` takes the options of each tool it runs (`evaluate`, `search`, `ask`, `trace`, `listen`, `report`, `test`) and of the server. Everything, including voice, uploading a test file, the catalogue search and troubleshooting, is in [docs/run-it.md](docs/run-it.md).
+
+## The documents
+
+| Read this | To learn |
+|---|---|
+| [docs/run-it.md](docs/run-it.md) | how to set up and use every part on any machine: the page, the terminal tools, voice, scoring a test file, the server, the tests |
+| [docs/how-it-works.md](docs/how-it-works.md) | the approach, problem by problem: which file does what, which idea, which data, what we tried and dropped |
+| [docs/worked-example.md](docs/worked-example.md) | **one request traced step by step** through every stage, with the files that act at each step |
+| [docs/data-and-benchmarks.md](docs/data-and-benchmarks.md) | every dataset (source, licence, use), the five test sets, how scores are calculated, the latest numbers, the tests |
+| [docs/stream-contract.md](docs/stream-contract.md) | the server's complete interface: endpoints, messages, errors, limits |
+| [docs/abstract.md](docs/abstract.md) | the one-page abstract: impact, what was built, results, cost, innovation |
+| [docs/architecture-note.md](docs/architecture-note.md) | the one-page architecture |
+| [docs/history.md](docs/history.md) | how the project got here: the stage-by-stage notes, experiments and their results |
 
 ## How the agent thinks
 
 ```
-word -> tokens -> slot reader -> filter state -> commit policy -> search
-                      |              |               |
-                spelling, numbers,  one belief    risk model (rules + learned),
-                synonyms, cues      per slot,     break-even rule, exactly one match
-                                    corrections
+word -> tokens -> correction -> reading -> state -> policy -> wait or commit      end of request: finish -> answer
 ```
 
-The agent code is the package `backend/anticipatory/` (Python standard library only):
+| Stage | What it decides | Files in `backend/anticipatory/` |
+|---|---|---|
+| tokens | what this word is, cleaned up | `tokens.py` |
+| correction | typo, Hindi word, possessive: rewrite it | `correction.py`, `spelling.py` |
+| reading | which filter it fills and how sure we are | `slots.py`, `lexicon.py`, `numbers.py`, `sizes.py`, `grammar.py` |
+| state | what the shopper wants now, after corrections; is it settled | `state.py`, `unknown.py` |
+| policy | is it safe to commit now | `policy.py`, `risk.py`, `config.py` |
+| the loop and the answer | the kit's `start / observe / finish`; the final search | `agent.py` |
+| explaining | what the agent made of each word | `explain.py` |
+| optional | words taught by use; speech to words; brand names by ear | `learned.py`, `speech.py`, `phonetic.py` |
 
-| File | Role |
-|---|---|
-| `tokens.py` | normalises each word ("Rs.1,500," becomes 1500, "UK10" becomes "UK", "10"); also English word frequencies |
-| `numbers.py` | prices and sizes from digits, "3.5k", English and Hindi number words |
-| `lexicon.py` | categories, colours, brands, sizes from the catalogue, a seed synonym list, cue words |
-| `spelling.py` | noisy-channel typo correction of product and cue words; real English words are never "corrected" |
-| `slots.py` | turns the words so far into slot mentions with confidences ("size 9" versus "under 900") |
-| `unknown.py` | notices constraints the shop cannot answer (a brand, size or colour it does not sell) so the agent does not commit early on them |
-| `state.py` | the running reading: one belief per slot, corrections ("black, oops, navy"), numbers still growing |
-| `risk.py` | chance a commit is wrong: hand-coded rules, a 22-weight logistic regression, and a hybrid of both |
-| `policy.py` | the only door to the catalogue (counted searches) and the rule for when to search and commit |
-| `agent.py` | the orchestrator that implements the kit's `start / observe / finish` and records a trace per word |
-| `learned.py` | optional words taught by earlier requests (`data/learned_lexicon.json`; absent means unknown words are dropped) |
-| `config.py` | every tunable number, in one place |
-
-`backend/agent.py` is the entry point the evaluator loads (the hybrid); `agent_heuristic.py` (rules only) and `agent_learned.py` (learned risk only) are comparison variants.
+`backend/agent.py` is the entry point the evaluator loads (the hybrid risk model: rules while a value is fresh, a 22-weight learned model once calm); `agent_heuristic.py` (rules only) and `agent_learned.py` (learned model only) are variants. The hybrid is the most cautious of the three, not the highest scoring (see the benchmarks page).
 
 ## Repository layout
 
 ```
+run.sh start.command         the one front door (see Quick start); macOS double-click
 backend/
   agent.py agent_heuristic.py agent_learned.py   entry points for evaluate.py
-  anticipatory/    the agent package (table above), with data/ (english_words.tsv, risk_model.json)
-  server/          optional FastAPI stream interface: REST, WebSocket, server-sent events
-  scripts/         ask.py, report.py, check_reader.py, train_risk.py, make_training_data.py,
-                   build_dev_extra.py, analyze_dev.py, learn_lexicon.py, stream_client.py
-  tests/           unit, scenario, edge-case and server tests
-  data/            dev_extra.jsonl: 87 hand-written test requests
-  outputs/         committed results on dev and dev_extra, and the generated report
-  catalogue.csv dev.jsonl search.py evaluate.py README.md   Rezolve's starter kit, never edited
-frontend/          the web page (chat layout, plain JavaScript, no build step), served by the server
-docs/              abstract, architecture note, assumptions and data, stream contract
+  anticipatory/    the agent package, with data/ (the 7 data files, see data-and-benchmarks.md)
+  server/          optional FastAPI interface: REST, WebSocket, server-sent events, voice, upload, catalogue
+  scripts/         ask.py, trace_request.py, listen.py, report.py, build_*.py, train_risk.py, ...
+  tests/           616 tests
+  data/            the four new test sets, their writers' sources (sources/) and the old sets (archive/)
+  outputs/         committed results for all five sets, the generated report
+  models/          the speech model (git-ignored, downloaded on demand)
+  catalogue.csv dev.jsonl search.py evaluate.py README.md   the organisers' starter kit, never edited
+frontend/          the web page (plain JavaScript, no build step)
+docs/              the documents above
 ```
 
 ## The two stretch goals
 
-**Speech to text.** `backend/scripts/listen.py` listens to the microphone (or `--wav` a recording), recognises speech with Vosk while you are still talking, and feeds each word to the agent as soon as it cannot change any more, so the agent reacts in the middle of the sentence and a pause ends the request:
+**Speech to text.** In the page (the microphone button, any browser; the browser's own recogniser is used first when it has one, otherwise our Vosk) and in the terminal (`./run.sh listen`). Words reach the agent as soon as they cannot change any more, so it reacts in the middle of your sentence. The small speech model cannot say the shop's brand names, so brands are put back by sound and every substitution is shown. A second click pauses; ten seconds of silence also pauses; nothing is answered until you press Enter or the arrow. Details and limits: [docs/run-it.md](docs/run-it.md#5-voice) and [docs/how-it-works.md](docs/how-it-works.md#14-the-stretch-goals-and-the-extras).
 
-```
-pip install -r backend/requirements-voice.txt       # vosk and sounddevice; the agent itself needs neither
-python backend/scripts/listen.py --download          # once: a 37 MB Indian-English model into backend/models/
-python backend/scripts/listen.py                     # speak; 10 seconds of silence end the request, 10 seconds of nothing stop it (--pause 5 for shorter)
-```
-
-Short breaths inside a request do not end it. The recogniser is limited to the shop's words (colours, categories, numbers, price and size cues); `--open-vocabulary` turns that off. **Brand names:** the small speech model has no pronunciation for the 18 shop brands, so it writes what it heard ("looms see"). `listen.py` puts a brand back when the heard words sound like exactly ONE brand (a consonant skeleton, `anticipatory/phonetic.py`: "looms see", "lumsy" and "loom see" all read as Loomsy) and prints every substitution, e.g. `[heard "looms see", read as Loomsy]`; `--no-brand-ear` turns it off. It is a guess, it costs one word of delay for an unfamiliar word, and two brands (Audora, Horavo) have too short a sound to match safely. Words the agent cannot use get "I did not understand anything I can search for" and no answer.
-
-The web page has the same thing as a microphone button (shown only in browsers that have speech recognition, such as Chrome); its words go through the same path as typing.
-
-**A tunable limit on wasted searches.** The first search of a request is free and each further one costs 0.02. `max_wasted_searches` caps the searches the agent makes while the request is still arriving: 0 means never search early (so never commit early), `N` allows `N`, none means no limit. It is a slider in the model menu of the page, `--max-wasted-searches N` in `ask.py` and `listen.py`, a field on the REST calls and a query parameter on the WebSocket and replay (`docs/stream-contract.md`), and `Agent(tools, max_wasted_searches)` for the three agent files. The final check may still relax a failing search: an answer is never given up for the budget. Measured over all six test sets, the agent averages 1.11 searches per request, so a limit of 2 or more changes nothing; 1 keeps most of the earliness; 0 removes it (earliness 0%, 1.03 searches).
-
-## Run it
-
-Quickest start (macOS, Linux, or Git Bash / WSL on Windows; Python 3.11 or newer and curl): one command sets up the backend on the first run (`backend/.venv`), starts the API and the page, connects them and opens your browser. Ctrl-C stops both. On macOS you can double-click `start.command` instead.
-
-```
-./run.sh                            # page on http://127.0.0.1:5173/, API on http://127.0.0.1:8765
-BACKEND_PORT=9000 FRONTEND_PORT=3000 ./run.sh     # other ports; NO_BROWSER=1 to skip the browser
-```
-
-Or run each part on its own:
-
-```
-./backend/setup.sh                  # API and page together on :8765 (--api-only, --setup-only, --port N)
-./frontend/run.sh                   # page only on :5173, using the API on :8765 (--port N, --api URL)
-```
-
-Requires Python 3.14. The agent needs nothing installed. Run everything from `backend/`.
-
-```
-python evaluate.py --agent agent.py                                  # score on dev (the official scorer)
-python evaluate.py --agent agent.py --data data/dev_extra.jsonl      # the 87 extra requests
-python evaluate.py --agent agent_heuristic.py                        # comparison variants
-python scripts/ask.py "beige Loomsy sneakers size 10 under 3000"     # ask in the terminal, word by word
-python scripts/report.py                                             # regenerate outputs/ (about 15 s)
-python -m unittest discover -s tests -t .                            # tests
-```
-
-The optional web interface and stream server use well-known packages and Python 3.11 or newer; the agent does not:
-
-```
-pip install -r requirements-server.txt
-python -m server --static ../frontend        # page and API at http://127.0.0.1:8765/ (docs at /docs)
-python scripts/stream_client.py --live "beige Loomsy sneakers size 10 under 3000"      # WebSocket
-python scripts/stream_client.py --replay-example dev-0006 --delay 300                  # server-sent events
-```
-
-It listens on this machine only and refuses another address without an API key (`--api-key` or `STREAM_API_KEY`). The protocol is in [`docs/stream-contract.md`](docs/stream-contract.md).
-
-Other scripts: `scripts/train_risk.py` retrains the risk model on synthetic requests (pure Python, about two minutes), `scripts/build_dev_extra.py` rebuilds the extra requests, `scripts/check_reader.py slots|state` measures the reader against dev, `scripts/analyze_dev.py` reproduces the dev findings, `scripts/learn_lexicon.py log.jsonl` teaches the agent words from logged requests.
-
-## Documents
-
-- [`docs/abstract.md`](docs/abstract.md): impact, what was built, results, cost estimate, innovation.
-- [`docs/architecture-note.md`](docs/architecture-note.md): one-page architecture.
-- [`docs/assumptions-and-data.md`](docs/assumptions-and-data.md): data sources (including every synthetic set), assumptions, what dev influenced, evidence and its limits, verification, known limitations, the learned lexicon, what the dev set shows.
-- [`docs/stream-contract.md`](docs/stream-contract.md): the stream interface.
+**A tunable limit on wasted searches.** The first search of a request is free and each further one costs 0.02. `--max-wasted-searches N` (the slider in the page, a parameter of the API) caps the searches made while the request is still arriving: 0 means never search early (so never commit early). Measured: no limit ever caused a wrong commit.
 
 ## Data sources
 
-- `backend/catalogue.csv`, `dev.jsonl`, `evaluate.py`, `search.py`: the organisers' starter kit, unchanged.
-- `backend/anticipatory/data/english_words.tsv`: the 60,000 most frequent English words with counts, from Peter Norvig's `count_1w.txt` (https://norvig.com/ngrams/count_1w.txt), a subset of Google Web Trillion Word Corpus counts distributed by the Linguistic Data Consortium for educational and research use. It only tells real words from typos and ranks how common a word is.
-- `backend/anticipatory/data/risk_model.json`: the risk model, trained by `scripts/train_risk.py` on synthetic requests generated from the catalogue.
-- Fonts in `frontend/fonts/`: Geist and Geist Mono (SIL Open Font License, licence file included).
+Besides the organisers' catalogue, the agent reads seven data files. Four come from public sources (word frequencies, WordNet, Wikidata, the Hinglish dictionary) and three we made (number words, keyboard distances, the risk model), all built by the scripts in `backend/scripts/`. Full table with licences and sizes: [docs/data-and-benchmarks.md](docs/data-and-benchmarks.md#1-all-data-at-a-glance).
+
+* **English word frequencies:** Peter Norvig's `count_1w.txt` (Google web corpus counts).
+* **Synonyms:** Princeton WordNet 3.0 (used under the WordNet licence; Copyright 2006 Princeton University) and Wikidata (CC0).
+* **Hinglish dictionary:** Dakshina (Google, CC BY-SA 4.0), MUSE (Facebook, CC BY-NC 4.0, **non-commercial**) and Wiktionary through kaikki.org (CC BY-SA). The file is a derivative: attribution and share-alike apply.
+* **Number words, keyboard distances, the risk model:** written or computed by us; the risk model is trained on synthetic requests.
+* **Speech model** (not in the repository): Vosk `vosk-model-small-en-in-0.4`, Apache 2.0. **Fonts:** Geist and Geist Mono (SIL Open Font License, licence file included).
 
 ## Known limits
 
-The seed synonym list is hand-written, so a synonym nobody listed ("trainers") is not understood: the agent notices a word it cannot place and does not commit early on it (an optional learning lexicon can be taught such words). A brand, size or colour the shop does not sell is flagged, not guessed. A correction long after the value it replaces cannot be predicted, which costs a wrong early commit in about 0.25% of synthetic requests. The full list, with the evidence behind every number, is in [`docs/assumptions-and-data.md`](docs/assumptions-and-data.md).
+* **Earliness is modest** (2.6 percent of a request on dev, against 16.3 percent possible): every faster setting we tried added wrong commits.
+* **Synonyms no public source supplies are not understood** ("kicks", "floaters", rare colour names). The agent notices a word it cannot place, does not commit early on it, and answers at the end. This is why the two brutal sets score low.
+* **A brand, size or colour the shop does not sell is flagged, never guessed**, and the answer says what it left out.
+* **Not tested on the machine used for the final test:** real spoken audio, the browser microphone path, Chrome's own recogniser, and the visual layout of the page.
+* The synthetic requests that train the risk model copy the *rates* of the kit's dev set, and the committed risk model is slightly older than the last reader changes (retraining gives a close, not identical, model; no difference in wrong commits).

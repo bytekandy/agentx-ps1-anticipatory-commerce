@@ -20,7 +20,7 @@ Every number was measured on a fresh clone of the repository (Python 3.14.10, Li
 | `vosk-model-small-en-in-0.4` | Speech recognition model | Alpha Cephei, Apache 2.0, downloaded on demand | 37 MB (55 MB on disk) | speech (section 14); not in the repository |
 | Geist fonts | The page's typeface | Vercel, SIL Open Font License 1.1 (`frontend/fonts/LICENSE-Geist.txt`) | 4 files | the page |
 
-The agent reads exactly these data files: the catalogue, `english_words.tsv`, `generated_lexicon.json`, `wikidata_lexicon.json`, `hinglish_dictionary.tsv`, `number_words.tsv`, `keyboard_distance.tsv` and `risk_model.json`. It never opens a test set. Seven of the eight are derived from public sources; the eighth is the organisers' catalogue.
+The agent reads exactly these data files: the catalogue, `english_words.tsv`, `generated_lexicon.json`, `wikidata_lexicon.json`, `hinglish_dictionary.tsv`, `number_words.tsv`, `keyboard_distance.tsv` and `risk_model.json`. It never opens a test set. Four of the seven data files in `anticipatory/data` are derived from public sources (word frequencies, WordNet, Wikidata, the Hinglish dictionary); the other three we made (number words, keyboard distances, the risk model).
 
 Besides these, the **words in `grammar.py`** (about 160 little function words such as "under", "oops", "tak", "size") are written by us: nothing public lists them for this task. They are the only vocabulary left that we typed, and each class is named for what it does.
 
