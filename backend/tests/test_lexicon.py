@@ -3,7 +3,6 @@ import unittest
 from pathlib import Path
 
 from anticipatory import grammar
-from anticipatory import lexicon as lexicon_module
 from anticipatory.config import VocabConfig
 from anticipatory.grammar import AFTERTHOUGHT_WORDS, CORRECTION_MARKER_WORDS, PRICE_CEILING_CUES, SIZE_CUES
 from anticipatory.lexicon import Lexicon, load_generated, load_rows
