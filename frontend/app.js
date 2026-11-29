@@ -19,6 +19,9 @@ const url = (path, params = {}) => {
   const q = new URLSearchParams(params); if (key()) q.set("api_key", key());
   return api.base + path + (q.toString() ? "?" + q : "");
 };
+// The stretch goal "a limit on wasted searches": the slider's last notch means no limit.
+const searchLimit = () => { const v = Number($("limit").value); return v >= 6 ? null : v; };
+const withLimit = params => { const v = searchLimit(); return v === null ? params : Object.assign({}, params, {max_wasted_searches: v}); };
 const wsUrl = (path, params) => url(path, params).replace(/^http/, "ws");     // an absolute ws:// URL
 const rupees = n => "Rs. " + Number(n).toLocaleString("en-IN");
 const say = (msg = "") => { $("status").textContent = msg; };
@@ -111,7 +114,7 @@ function onMessage(msg) {
 function connect() {
   if (api.ws) return Promise.resolve(api.ws);
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(wsUrl("/api/ws", {agent: $("agent").value}));
+    const ws = new WebSocket(wsUrl("/api/ws", withLimit({agent: $("agent").value})));
     ws.onmessage = onMessage;
     ws.onopen = () => { api.ws = ws; resolve(ws); };
     ws.onerror = () => { say("Cannot connect. Is the server running (python -m server)? A wrong API key is refused too."); reject(); };
@@ -169,14 +172,51 @@ document.querySelectorAll("#modelpop .item").forEach(it => it.addEventListener("
   $("agent").value = it.dataset.v; $("modelname").textContent = it.dataset.n; closePops(); reset();
 }));
 
+$("limit").addEventListener("input", () => { const v = searchLimit(); $("limitnum").textContent = v === null ? "no limit" : String(v); });
+$("limit").addEventListener("change", reset);                 // a new limit is a new connection
+
+/* voice: the browser's speech recognition feeds words to the same path as typing */
+// A word is sent once it can no longer change: all but the last word of what has been heard so far
+// (the recogniser may still revise the word it is in the middle of), and every word once it is final.
+const stableWords = (transcript, isFinal) => {
+  const w = transcript.trim().split(/\s+/).filter(Boolean);
+  return isFinal ? w : w.slice(0, -1);
+};
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, voiceSent = 0;
+function feedVoice(transcript, isFinal) {
+  const words = stableWords(transcript, isFinal);
+  while (voiceSent < words.length) {
+    $("text").value += words[voiceSent++] + " ";
+    $("text").dispatchEvent(new Event("input"));              // the same path as typing a space
+  }
+}
+if (Speech) {
+  $("mic").hidden = false;
+  $("mic").addEventListener("click", () => {
+    if (rec) { rec.stop(); return; }
+    if ($("text").disabled) reset();
+    rec = new Speech(); rec.lang = "en-IN"; rec.continuous = true; rec.interimResults = true; voiceSent = 0;
+    rec.onresult = ev => {
+      let heard = "", final = true;
+      for (let i = 0; i < ev.results.length; i++) { heard += ev.results[i][0].transcript + " "; final = final && ev.results[i].isFinal; }
+      feedVoice(heard, final);
+    };
+    rec.onerror = ev => say("Speech recognition stopped: " + ev.error);
+    rec.onend = () => { $("mic").classList.remove("on"); rec = null; say("Stopped listening. Press the arrow to get the answer."); };
+    rec.start(); $("mic").classList.add("on"); say("Listening... say the request, then press the mic again.");
+  });
+}
+window.agentxVoice = {stableWords};
+
 /* replay: the server paces a whole request as server-sent events */
 function replay() {
   const id = $("example").value, text = $("text").value.trim();
   if (!id && !text) { say("Pick a dev request, or type one, then press Replay."); return; }
   reset(); if (!id) $("text").value = text;
   $("text").disabled = true;
-  const es = new EventSource(url("/api/replay", id ? {example: id, agent: $("agent").value, delay_ms: $("delay").value}
-                                                   : {text, agent: $("agent").value, delay_ms: $("delay").value}));
+  const es = new EventSource(url("/api/replay", withLimit(id ? {example: id, agent: $("agent").value, delay_ms: $("delay").value}
+                                                   : {text, agent: $("agent").value, delay_ms: $("delay").value})));
   api.es = es;
   es.addEventListener("start", e => { const s = JSON.parse(e.data); if (s.text) $("text").value = s.text; });
   es.addEventListener("word", onMessage); es.addEventListener("final", onMessage);
