@@ -114,10 +114,6 @@ class CompletenessTest(unittest.TestCase):
         self.assertTrue(read("seven hundred seven").complete)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class NumberWordFileTest(unittest.TestCase):
     """The number words come from data/number_words.tsv, not from lists in the code."""
 
@@ -161,3 +157,7 @@ class NumberWordFileTest(unittest.TestCase):
         for word, (kind, value, language) in _WORDS.items():
             self.assertIn(kind, ("unit", "teen", "tens", "half", "hundred", "thousand", "plus_half"), word)
             self.assertIn(language, ("en", "hi"), word)
+
+
+if __name__ == "__main__":
+    unittest.main()

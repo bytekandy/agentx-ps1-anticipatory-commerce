@@ -1,11 +1,10 @@
 import json
-import re
 import tempfile
 import threading
 import unittest
 from pathlib import Path
 
-from tests._server_fixture import LiveServer, require_extras
+from tests._server_fixture import LiveServer, committed_dev_score, require_extras
 
 require_extras()
 
@@ -16,12 +15,6 @@ from websockets.sync.client import connect  # noqa: E402
 
 from server.app import Settings, create_app  # noqa: E402
 from server.service import Limits, StreamService  # noqa: E402
-
-
-def committed_dev_score() -> float:
-    """The dev score in outputs/report.md, which scripts/report.py writes with the results."""
-    report = (Path(__file__).resolve().parents[1] / "outputs" / "report.md").read_text(encoding="utf-8")
-    return float(re.search(r"\| \*\*score\*\* \| \*\*([\d.]+)\*\*", report).group(1))
 
 
 WORDS = "beige Loomsy sneakers size 10 under 3000 please".split()

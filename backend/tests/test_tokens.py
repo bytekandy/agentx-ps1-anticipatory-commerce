@@ -1,9 +1,9 @@
-import unittest
-
-from anticipatory.tokens import make_token, make_tokens, normalize, tokenize, tokenize_text
 import tempfile
+import unittest
 from pathlib import Path
-from anticipatory.tokens import DEFAULT_WORDS_PATH, EnglishWords, english_words
+
+from anticipatory.tokens import (DEFAULT_WORDS_PATH, EnglishWords, english_words, make_token, make_tokens, normalize,
+                                 tokenize, tokenize_text)
 
 
 class GluedSizeTest(unittest.TestCase):

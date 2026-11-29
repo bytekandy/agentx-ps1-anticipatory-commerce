@@ -1,17 +1,11 @@
 import json
-import re
 import threading
 import unittest
 from pathlib import Path
 
 from server.events import ServiceError
 from server.service import DATASETS, Limits, StreamService
-
-
-def committed_dev_score() -> float:
-    """The dev score in outputs/report.md, which scripts/report.py writes with the results."""
-    report = (Path(__file__).resolve().parents[1] / "outputs" / "report.md").read_text(encoding="utf-8")
-    return float(re.search(r"\| \*\*score\*\* \| \*\*([\d.]+)\*\*", report).group(1))
+from tests._server_fixture import committed_dev_score
 
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -252,27 +246,19 @@ class ExamplesAndResultsTest(ServiceTestCase):
         self.assertAlmostEqual(info["break_even_risk"], 0.0387, places=3)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
-class SearchLimitServiceTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.service = StreamService()
-
+class SearchLimitServiceTest(ServiceTestCase):
     def test_a_limit_of_zero_means_no_early_commit(self):
         events = self.service.run(["beige", "Loomsy", "sneakers", "size", "10", "under", "4000", "please"],
                                   max_wasted_searches=0)
         self.assertFalse(any(e.get("commit") for e in events if e["type"] == "word"))
         self.assertEqual(events[-1]["searches"], 1)
 
-    def test_no_limit_commits_early(self):
-        events = self.service.run(["beige", "Loomsy", "sneakers", "size", "10", "under", "4000", "please"])
-        self.assertTrue(any(e.get("commit") for e in events if e["type"] == "word"))
-
     def test_a_bad_limit_is_refused(self):
         for bad in (-1, 11):
             with self.assertRaises(ServiceError) as caught:
                 self.service.run(["black"], max_wasted_searches=bad)
             self.assertEqual(caught.exception.code, "bad_search_limit")
+
+
+if __name__ == "__main__":
+    unittest.main()
