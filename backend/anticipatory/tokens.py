@@ -11,13 +11,23 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional
 
+from .grammar import CURRENCY_MARKS, PRICE_CEILING_CUES, PRICE_CUES_ONLY_AFTER_A_NUMBER, SIZE_CUES
+
 _EDGE_CHARS = ".,!?;:()[]{}\"'`…₹"            # includes the ellipsis and rupee sign
 _CLAUSE_END = re.compile(r"[.,;!?…]$")
-_RUPEE_PREFIX = re.compile(r"^(?:rs|inr)\.?(?=\d)")     # "rs.1500", "inr1500"
+_RUPEE_PREFIX = re.compile(r"^(?:%s)\.?(?=\d)" % "|".join(sorted(CURRENCY_MARKS)))     # "rs.1500", "inr1500"
 _TRAILING_DASH = re.compile(r"/-$")
-_GLUED_SIZE = re.compile(r"^(size|sz|uk|waist|w)(\d{1,2})$")        # size9, UK10, sz10, w32
-_GLUED_CUES = {"sz": "size", "w": "waist"}                     # "1500/-"
-_GLUED_PRICE = re.compile(r"^(under|below|upto|within|max|budget)(\d+(?:\.\d+)?k?)$")   # under1000
+
+
+def _alternatives(words) -> str:
+    return "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True))
+
+
+# A cue glued to its number is two words: the cue, then the number.
+_GLUED_SIZE = re.compile(r"^(%s)(\d{1,2})$" % _alternatives(SIZE_CUES))   # size9, UK10, sz10, w32
+_PRICE_CUES_BEFORE_A_NUMBER = {cue[0] for cue in PRICE_CEILING_CUES if len(cue) == 1} \
+    - CURRENCY_MARKS - {w for cue in PRICE_CUES_ONLY_AFTER_A_NUMBER for w in cue} - {"rupees", "rupee"}
+_GLUED_PRICE = re.compile(r"^(%s)(\d+(?:\.\d+)?k?)$" % _alternatives(_PRICE_CUES_BEFORE_A_NUMBER))   # under1000
 # Punctuation inside a word with a letter on one side: "black,size9,Pacevo", "navy/blue".
 # Digits on both sides stay together ("1,500", "2/3").
 _INNER_BREAK = re.compile(r"(?<=[^\W\d_])[,;:/](?=\w)|(?<=\w)[,;:/](?=[^\W\d_])")
@@ -67,7 +77,7 @@ def make_tokens(raw: str) -> List[Token]:
     glued = _GLUED_SIZE.match(token.text) or _GLUED_PRICE.match(token.text)
     if not glued:
         return [token]
-    cue = _GLUED_CUES.get(glued.group(1), glued.group(1))
+    cue = glued.group(1)
     return [Token(raw, cue, False), Token(raw, glued.group(2), token.clause_end)]
 
 

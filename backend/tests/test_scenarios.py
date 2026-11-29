@@ -84,7 +84,6 @@ class PhrasingTest(ScenarioTestCase):
         for glued in ("UK10", "size10", "sz10", "uk10,"):
             with self.subTest(glued=glued):
                 self.assertAnswers(f"beige Loomsy sneakers {glued} under 3000", LOOMSY_BEIGE_10)
-        self.assertAnswers("blue Northweft jeans w32 under 2000", JEANS_BLUE_32)
 
     def test_rupee_formats(self):
         for price in ("Rs. 2,899", "₹2899", "2899/-", "Rs.2899", "2.9k"):

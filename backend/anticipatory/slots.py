@@ -26,7 +26,7 @@ from typing import Dict, FrozenSet, List, Optional, Sequence, Tuple
 
 from .config import DEFAULT_CONFIG, Config
 from .correction import correct_words
-from .grammar import (NEGATIONS_THAT_TURN_A_FLOOR_INTO_A_CEILING,
+from .grammar import (CURRENCY_MARKS, NEGATIONS_THAT_TURN_A_FLOOR_INTO_A_CEILING,
                       PRICE_CEILING_CUES, PRICE_CEILING_CUES_AFTER_NUMBER, PRICE_CUES_ONLY_AFTER_A_NUMBER,
                       PRICE_FLOOR_CUES, SIZE_CUES, UNITS_THAT_ARE_NOT_SIZES,
                       WORDS_BETWEEN_A_PRICE_CUE_AND_ITS_NUMBER)
@@ -241,7 +241,7 @@ def _number_mention(tokens, start, reading: NumberReading, lexicon: Lexicon,
 def _has_currency_mark(token: Token) -> bool:
     """Normalisation strips "Rs." and "₹" from a number; the raw word still shows them."""
     raw = token.raw.lower().lstrip("(")
-    return raw.startswith(("rs", "inr", "₹")) or raw.rstrip(".,;!?").endswith("/-")
+    return raw.startswith((*CURRENCY_MARKS, "₹")) or raw.rstrip(".,;!?").endswith("/-")
 
 
 def _size(start, end, reading, size, confidence, via) -> Optional[SlotMention]:

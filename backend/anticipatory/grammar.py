@@ -36,6 +36,10 @@ PRICE_CUES_ONLY_AFTER_A_NUMBER: FrozenSet[Tuple[str, ...]] = frozenset({
     ("tak",), ("se", "kam"), ("ke", "andar")})
 """Hindi cues that never come before the number ("tak 1500" is not a sentence)."""
 
+CURRENCY_MARKS: FrozenSet[str] = frozenset({"rs", "inr"})
+"""Written in front of an amount, sometimes glued to it: "Rs.1500", "INR1500". The rupee sign is handled
+as punctuation (`tokens.py`). The longer words ("rupees") are price cues above."""
+
 PRICE_FLOOR_CUES: FrozenSet[Tuple[str, ...]] = frozenset({
     ("above",), ("over",), ("atleast",), ("at", "least"), ("minimum",), ("min",),
     ("more", "than"), ("starting", "at"), ("starting", "from"),
