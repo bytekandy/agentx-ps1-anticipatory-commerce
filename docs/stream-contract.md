@@ -9,9 +9,10 @@ from the same typed models the server validates every response against.
 ## 1. What it is, and what it is not
 - It lets a client feed a shopping request to the agent **one word at a time** and receive, after
   each word, the agent's full **trace record**: what it read, how sure it is, what it did and why.
-- It also **replays** a whole request on a timer (for demos) and serves the dev examples and the
-  committed results.
-- It adds no decisions of its own. For all 387 dev and `dev_extra` requests, what it reports (final
+- It also **replays** a whole request on a timer (for demos), serves the five test sets and their
+  committed results, scores a test file you upload, searches the catalogue as you type, and turns
+  speech into words (section 7b).
+- It adds no decisions of its own. For all 900 requests of the five test sets, what it reports (final
   answer, commit word and product, search count, score) is identical to the committed results of
   the kit's own harness, over the WebSocket, the stateless REST calls and the replay alike.
 - It is a demo and UI interface, not part of what the competition harness runs. **The agent
@@ -96,7 +97,7 @@ nothing.
 | `POST /api/feedback` | The shopper accepted this product for this request; the agent remembers what words it could not place probably meant (`learned_lexicon.json`, read at the next start). Body: `{"words": ["black", "clogs"], "product_id": "P0001"}` | `200 {"learned": [...]}` |
 | `POST /api/run` | Every event of a whole request at once. Same body | `200 {"events": [...]}` |
 | `GET /api/replay?text=...` or `?example=dev-0006` | Stream a whole request as server-sent events. Also `agent=`, `max_wasted_searches=` (0 to 10, see below) and `delay_ms=` (default 400, capped at 2000) | `200` event stream |
-| `GET /api/examples?set=dev&tag=correction&limit=50&offset=0` | List dev or dev_extra requests (`set`: `dev`, `dev_extra`; `tag` optional, `plain` allowed) | `200` list |
+| `GET /api/examples?set=dev&tag=correction&limit=50&offset=0` | List the requests of a test set (`set`: `dev`, `dev_extra`, `dev_extra_brutal`, `dev_hinglish`, `dev_hinglish_brutal`, or `upload` after an upload; `tag` optional, `plain` allowed) | `200` list |
 | `GET /api/examples/{id}` | One example with its gold answer | `200` detail |
 | `GET /api/catalogue?q=snea+black&limit=50&offset=0` | Search the shop's products as you type: every word typed must start a word of the product (a word that starts no product word, such as "size", is ignored; title, brand, category, colour, size, price, description); title-side matches rank first, then cheaper. If no product matches every word, the ones matching most words are shown. No `q` lists the catalogue by id. `limit` is capped at 500 | `200` page of products |
 | `POST /api/upload` | Keep a test file in memory as the set `upload` (body `{"name", "data"}`, `data` is the file text in dev.jsonl format, up to 5 MB and 2,000 requests). It is then listed with `GET /api/examples?set=upload`, replayed and scored with `example=upload:<id>`, and scored whole with `GET /api/results/upload` | `200` upload summary |
@@ -105,7 +106,7 @@ nothing.
 | `WS /api/voice` | Speech to words (section 7b): audio in, words out | upgrade |
 
 `agent` is `hybrid` (default, the submitted agent), `heuristic` (rules only) or `learned` (model only).
-Request bodies are limited to 16 KB. Interactive documentation of the REST endpoints: `/docs`.
+Request bodies are limited to 16 KB (5 MB for `/api/upload`). Interactive documentation of the REST endpoints: `/docs`.
 
 ## 7. The WebSocket protocol
 Connect to `/api/ws` (optionally `?agent=`, `?request_id=`, `?max_wasted_searches=`, `?api_key=`). Messages are JSON text.
@@ -274,8 +275,8 @@ Fixed by using the libraries (these were the honest limits of the first, standar
 - **Body size, validation, SSE and static files** (including path traversal) are the libraries'
   own, tested here.
 
-Defaults that bound abuse: 500 words per request, 100 characters per word, a 16 KB body and
-WebSocket message, 4000 characters of replay text, a 2 second cap on the replay delay, a 5 minute
+Defaults that bound abuse: 500 words per request, 100 characters per word, a 16 KB body (5 MB and 2,000 requests for an uploaded file) and
+16 KB WebSocket message, 4000 characters of replay text, a 2 second cap on the replay delay, a 5 minute
 idle limit on a WebSocket, a 30 second idle limit on a keep-alive connection.
 
 Still not covered, so be aware:
@@ -323,17 +324,19 @@ a "waiting for..." state from `settled`, `correction_pending`, `pending_slots`; 
 word k" from `committed.seq`.
 
 ## 12. Measured behaviour
-On loopback, Python 3.14, one uvicorn process:
+On loopback, Python 3.14, one uvicorn process, measured on a fresh clone for this document:
 
 | | median | p95 |
 |---|---|---|
-| a live word over the WebSocket, agent included | 0.60 ms | 1.3 ms |
-| a stateless REST step (it replays the words it is given: 1 to 11 words in this measurement) | 2.3 ms | 5.0 ms |
+| a live word over the WebSocket, agent included | 0.72 ms | 1.6 ms |
+| a stateless REST step (it replays the words it is given: 1 to 8 words in this measurement) | 2.2 ms | 5.1 ms |
+| a keep-alive health check | 0.68 ms | |
 
-16 concurrent clients sustained about 900 WebSocket words per second, or 270 REST calls per second,
-with no errors. The agent itself takes 0.09 ms per word; a REST step costs about 0.2 ms for each word
-it replays. One process is limited by Python's interpreter lock; because nothing is stored, more
-processes behind one address scale it.
+16 concurrent clients sustained about 1,260 WebSocket words per second, or 590 REST calls per second
+(steps of 4 words), with no errors. The agent itself takes about 0.18 ms per word (every word also
+builds its plain-words notes); a REST step costs about 0.2 ms for each word it replays. One process is limited by
+Python's interpreter lock; because nothing is stored, more processes behind one address scale it.
+A catalogue search over all 1,074 products takes about 3 ms per keystroke.
 
 A note on the launcher: it binds its own socket so it can print the port, and that socket must be
 created with `IPPROTO_TCP`. Without it asyncio does not turn off Nagle's algorithm, and every

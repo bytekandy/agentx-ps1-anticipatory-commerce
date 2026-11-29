@@ -234,7 +234,7 @@ Checked again on the fresh clone for this page:
 * **Reproducible:** `./run.sh report` regenerates all five `results*.jsonl` files **byte for byte**; retraining the risk model twice gives identical files.
 * **Kit files untouched:** `catalogue.csv`, `search.py`, `dev.jsonl`, `evaluate.py` and `backend/README.md` equal the first commit that has them.
 * **Standard library only:** `python3 -S` (no installed packages at all) runs the agent on the dev set (first 60 requests: 40.4, 0 wrong commits); importing it loads no third-party module.
-* **All 616 tests pass** (about 70 seconds).
+* **All 617 tests pass** (about 70 seconds).
 * **The server and page:** 27 checks against the running app (every endpoint family, CORS, the five sets, scored replays, a live WebSocket run, the catalogue search, uploading two files and scoring them, the search limit, the real speech model with 11 seconds of silence), and 21 checks of the real page in a DOM simulator.
 
 Checked at an earlier stage and **not repeated** since the final reader changes, so treat as historical: an independent re-implementation of the scoring formula reproduced every per-request score; during 387 requests the package never read dev files and never imported the kit's search except through the counted tool; the final answer did not change under uppercasing, lowercasing or adding "please thanks"; no lookahead (every proper prefix replayed in a fresh run matched the full run); 3,000 random word-soup requests and hostile input (Devanagari, emoji, control characters, a 20,000-letter word, a 400-digit number) caused no error.
@@ -243,7 +243,7 @@ Checked at an earlier stage and **not repeated** since the final reader changes,
 
 ## 8. The tests
 
-`./run.sh test` runs all 616 tests (`backend/tests/`, plain `unittest`; the tests that need the optional server packages skip without them; one that needs the real speech model skips until it is installed).
+`./run.sh test` runs all 617 tests (`backend/tests/`, plain `unittest`; the tests that need the optional server packages skip without them; one that needs the real speech model skips until it is installed).
 
 | File | Tests | What it checks |
 |---|---|---|
@@ -267,7 +267,7 @@ Checked at an earlier stage and **not repeated** since the final reader changes,
 | `test_learned.py` | 9 | the optional learned lexicon |
 | `test_listen.py` | 31 | the word stream, silence rules, brand names by sound, the terminal flow, the real model |
 | `test_server_service.py` | 38 | runs, replays, results equal the committed ones, upload, catalogue search |
-| `test_server_http.py` | 43 | every endpoint over real sockets, the WebSocket, voice, upload, API key, CORS, static files |
+| `test_server_http.py` | 44 | every endpoint over real sockets, the WebSocket, voice, upload, API key, CORS, static files |
 | `test_server_contract.py` | 19 | `docs/stream-contract.md` against the running system, and the typed models |
 | `test_server_client.py` | 7 | the client script in every mode |
 | `test_server_cli.py` | 7 | starting the server as a process, its options and refusals |

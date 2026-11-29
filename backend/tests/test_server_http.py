@@ -77,6 +77,21 @@ class BasicsTest(ServerTestCase):
 
 
 
+class LatencyGuardTest(ServerTestCase):
+    """A keep-alive call must not wait for a delayed ACK (about 40 ms when Nagle's algorithm is on). The limit is
+    generous, 25 ms against a measured 0.7 ms, so a slow machine does not fail it but the 40 ms bug does."""
+
+    def test_keep_alive_calls_do_not_wait_for_a_delayed_ack(self):
+        import statistics
+        import time
+        timings = []
+        for _ in range(30):
+            started = time.perf_counter()
+            self.client.get("/api/health")
+            timings.append(1000 * (time.perf_counter() - started))
+        self.assertLess(statistics.median(timings), 25.0, f"median {statistics.median(timings):.1f} ms")
+
+
 class StatelessRestTest(ServerTestCase):
     def test_step_answer_and_run(self):
         step = self.client.post("/api/step", json={"words": WORDS}).json()

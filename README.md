@@ -34,7 +34,7 @@ macOS, Linux, or Git Bash / WSL on Windows; Python 3.11 or newer and `curl` (the
 ./run.sh evaluate --data backend/data/dev_hinglish.jsonl     # the organisers' scorer on one set
 ./run.sh ask "navy hoodie size M under 2000"                  # one request in the terminal, word by word
 ./run.sh trace "beige Loomsy sneakers size 10 under 3000 please"     # every stage on every word
-./run.sh test                                                 # all 616 tests
+./run.sh test                                                 # all 617 tests
 ```
 
 `run.sh` takes the options of each tool it runs (`evaluate`, `search`, `ask`, `trace`, `listen`, `report`, `test`) and of the server. Everything, including voice, uploading a test file, the catalogue search and troubleshooting, is in [docs/run-it.md](docs/run-it.md).
@@ -80,7 +80,7 @@ backend/
   anticipatory/    the agent package, with data/ (the 7 data files, see data-and-benchmarks.md)
   server/          optional FastAPI interface: REST, WebSocket, server-sent events, voice, upload, catalogue
   scripts/         ask.py, trace_request.py, listen.py, report.py, build_*.py, train_risk.py, ...
-  tests/           616 tests
+  tests/           617 tests
   data/            the four new test sets, their writers' sources (sources/) and the old sets (archive/)
   outputs/         committed results for all five sets, the generated report
   models/          the speech model (git-ignored, downloaded on demand)

@@ -159,7 +159,7 @@ A small client is included: `python scripts/stream_client.py --live "beige Looms
 ## 9. Run the tests
 
 ```
-./run.sh test                          # all 615 tests (about 70 seconds)
+./run.sh test                          # all 617 tests (about 70 seconds)
 ./run.sh test tests.test_explain       # one file
 ```
 
