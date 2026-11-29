@@ -183,10 +183,6 @@ class SimulateTest(unittest.TestCase):
         self.assertAlmostEqual(result["early_share"], 0.4)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class OutsideWordsTest(unittest.TestCase):
     """The shopper's world is not a copy of the reader's synonym tables."""
 
@@ -236,3 +232,7 @@ class NonNegativeFitTest(unittest.TestCase):
         from train_risk import fit
         self.assertIn("conf_gap", NON_NEGATIVE)
         self.assertGreaterEqual(fit(data)[j], 0.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

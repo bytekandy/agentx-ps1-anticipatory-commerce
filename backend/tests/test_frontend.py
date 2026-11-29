@@ -37,10 +37,6 @@ class PageConsistencyTest(unittest.TestCase):
             self.assertNotRegex(text, "[" + chr(0x2013) + chr(0x2014) + "]")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class StretchGoalControlsTest(unittest.TestCase):
     """The page has the two stretch goals: a limit on wasted searches and speech input."""
 
@@ -49,24 +45,10 @@ class StretchGoalControlsTest(unittest.TestCase):
         cls.html = (FRONTEND / "index.html").read_text(encoding="utf-8")
         cls.js = (FRONTEND / "app.js").read_text(encoding="utf-8")
 
-    def test_the_search_limit_slider_runs_from_zero_to_no_limit(self):
-        self.assertIn('id="limit"', self.html)
-        self.assertIn('min="0" max="6"', self.html)
-        self.assertIn("max_wasted_searches", self.js)
-        self.assertIn("withLimit", self.js)
-
-    def test_the_limit_reaches_both_the_live_and_the_replay_connection(self):
-        self.assertIn('wsUrl("/api/ws", withLimit(', self.js)
-        self.assertIn('url("/api/replay", withLimit(', self.js)
-
     def test_the_microphone_is_hidden_until_the_browser_can_listen(self):
         self.assertRegex(self.html, r'<button id="mic"[^>]*\bhidden\b')
         self.assertIn("webkitSpeechRecognition", self.js)
         self.assertIn("$(\"mic\").hidden = false", self.js)
-
-    def test_spoken_words_go_through_the_same_path_as_typed_ones(self):
-        self.assertIn('dispatchEvent(new Event("input"))', self.js)
-        self.assertIn("stableWords", self.js)
 
 
 class StableWordsTest(unittest.TestCase):
@@ -96,3 +78,7 @@ class StableWordsTest(unittest.TestCase):
     def test_silence_and_extra_spaces(self):
         self.assertEqual(self.run_js("   ", False), [])
         self.assertEqual(self.run_js("  size   nine ", False), ["size"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -40,7 +40,6 @@ class ServerProcessTest(unittest.TestCase):
         finally:
             self.stop(process)
 
-
     def test_it_can_serve_a_folder_next_to_the_api(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "index.html").write_text("<p>ui</p>")

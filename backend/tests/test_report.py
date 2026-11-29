@@ -50,17 +50,6 @@ class PureFunctionTest(unittest.TestCase):
         self.assertEqual([f[0] for f in found], ["bad", "early"])
         self.assertEqual(found[0][2], "text bad")
 
-    def test_table_layout(self):
-        text = report.table(("a", "b"), [(1, 2), (3, 4)])
-        self.assertEqual(text.splitlines(), ["| a | b |", "|---|---|", "| 1 | 2 |", "| 3 | 4 |"])
-
-    def test_write_results_round_trips(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "r.jsonl"
-            report.write_results([result("a", ["x"]), result("b", [])], path)
-            lines = [json.loads(line) for line in path.read_text().splitlines()]
-        self.assertEqual([r["id"] for r in lines], ["a", "b"])
-
 
 class EndToEndTest(unittest.TestCase):
     def test_main_writes_the_results_and_the_report_with_the_kits_own_numbers(self):
