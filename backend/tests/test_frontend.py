@@ -46,10 +46,11 @@ class StretchGoalControlsTest(unittest.TestCase):
         cls.html = (FRONTEND / "index.html").read_text(encoding="utf-8")
         cls.js = (FRONTEND / "app.js").read_text(encoding="utf-8")
 
-    def test_the_microphone_is_always_there_and_uses_the_server_first(self):
+    def test_the_microphone_is_always_there_and_has_both_recognisers(self):
         self.assertRegex(self.html, r'<button id="mic"(?![^>]*hidden)')
         self.assertIn('wsUrl("/api/voice")', self.js)
-        self.assertIn("webkitSpeechRecognition", self.js)          # the fallback when the server has no speech model
+        self.assertIn("webkitSpeechRecognition", self.js)          # the browser's own, used first when it exists
+        self.assertIn("voice=server", self.js)                     # a way to force the server's
 
 
 

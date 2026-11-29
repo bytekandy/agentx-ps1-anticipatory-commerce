@@ -122,10 +122,11 @@ without a message (code `1001`), or if a message is larger than 16 KB. A missing
 is refused during the handshake with `HTTP 403`.
 
 ### 7b. The voice WebSocket (`/api/voice`)
-Speech input that works in any browser, because the recognition is done here, not in the browser. It needs
+Speech input that works in any browser that has a microphone, because the recognition is done here, not in
+the browser. The page uses the browser's own speech recognition first when it has one (Chrome, Edge) and this
+endpoint otherwise, or when the browser's fails; `?voice=server` on the page address forces this one. It needs
 the optional `vosk` package and the 37 MB speech model (`python scripts/listen.py --download`); without them
-the first message is an `error` with code `voice_unavailable` and the page falls back to the browser's own
-speech recognition if it has one. Connect (optionally `?api_key=`, `?brand_ear=0`), then send **binary**
+the first message is an `error` with code `voice_unavailable`. Connect (optionally `?api_key=`, `?brand_ear=0`), then send **binary**
 messages of 16 kHz, 16-bit, mono PCM audio, and the text message `{"stop": true}` when done. The server pushes:
 
 | Message | Meaning |

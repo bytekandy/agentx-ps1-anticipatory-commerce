@@ -208,9 +208,12 @@ function feedWord(word) {
   $("text").value += word + " ";
   $("text").dispatchEvent(new Event("input"));                // the same path as typing a space
 }
-/* The server's own recogniser (works in any browser that has a microphone): the page streams 16 kHz audio
-   to /api/voice and gets stable words back. If the server has no speech model, the browser's own speech
-   recognition is used when it has one. */
+/* Two recognisers. The browser's own (Chrome, Edge: usually the stronger model, but it sends the audio to the
+   browser's vendor and does not know our brand names) is used when it exists. Otherwise, or when it fails
+   (offline, blocked, unsupported language), the server's Vosk is used: the page streams 16 kHz audio to
+   /api/voice and gets stable words back, with brand names put back by sound and two seconds of silence ending
+   the request. `?voice=server` in the address forces the server's recogniser. */
+const forceServer = new URLSearchParams(location.search).get("voice") === "server";
 const WORKLET = `class Tap extends AudioWorkletProcessor{process(i){const c=i[0][0];if(c)this.port.postMessage(c.slice());return true}}registerProcessor("tap",Tap);`;
 const BLOCK = 4000;                                              // 0.25 s of 16 kHz audio: the server counts silence in these
 let voice = null;
@@ -262,7 +265,7 @@ async function startVoice() {
     } else if (m.type === "over") { stopVoice(true);
     } else if (m.type === "error") {
       stopVoice(false);
-      if (m.error.code === "voice_unavailable" && Speech) startBrowserSpeech(); else say(m.error.message);
+      say(m.error.code === "voice_unavailable" && !Speech ? m.error.message + " This browser has no speech recognition of its own either." : m.error.message);
     }
   };
 }
@@ -275,13 +278,19 @@ function startBrowserSpeech() {
     for (let i = 0; i < ev.results.length; i++) { heard += ev.results[i][0].transcript + " "; final = final && ev.results[i].isFinal; }
     feedVoice(heard, final);
   };
-  rec.onerror = ev => say("Speech recognition stopped: " + ev.error);
-  rec.onend = () => { micState("idle"); rec = null; say("Stopped listening. Press the arrow to get the answer."); };
+  let failed = null;
+  rec.onerror = ev => { failed = ev.error; say("Speech recognition stopped: " + ev.error); };
+  rec.onend = () => {
+    micState("idle"); rec = null;
+    if (failed && ["network", "service-not-allowed", "language-not-supported"].includes(failed)) { say("The browser's recogniser is not available (" + failed + "). Using the server's."); startVoice(); return; }
+    say("Stopped listening. Press the arrow to get the answer.");
+  };
   rec.start(); micState("on"); say("Listening (the browser's recogniser)... say the request, then press the mic again.");
 }
 $("mic").addEventListener("click", () => {
   if (voice) stopVoice(true);
   else if (rec) rec.stop();
+  else if (Speech && !forceServer) startBrowserSpeech();
   else startVoice();
 });
 window.agentxVoice = {stableWords};
