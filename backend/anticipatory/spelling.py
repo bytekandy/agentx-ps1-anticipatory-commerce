@@ -16,7 +16,7 @@ words or numbers. A typed word is left alone when
 
   * it is already a word we know;
   * it is a real English word that is not vastly rarer than the shop word it resembles. A
-    large word-frequency list (`words.py`) says how common each word is, and a real word is
+    large word-frequency list (`tokens.py`, from `english_words.tsv`) says how common each word is, and a real word is
     only treated as a typo if the shop word is at least `real_word_ratio` (100) times more
     common. So "short" (106 million uses) is never turned into "shirt" (40 million), "skirt" and
     "while" stay, and "runing" (100 thousand) does become "running" (500 million). No hand-written

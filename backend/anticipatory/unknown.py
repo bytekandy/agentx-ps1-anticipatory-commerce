@@ -11,7 +11,7 @@ data we already have:
 
   * what the shop knows: every word in the catalogue (titles and descriptions) and every word
     the lexicon understands is "explained" and never flagged ("casual", "linen", "court");
-  * what English knows: the word-frequency list (`words.py`) separates function words ("my",
+  * what English knows: the word-frequency list (`tokens.py`, from `english_words.tsv`) separates function words ("my",
     "the", "for": never flagged) from names and content words.
 
 Three patterns, each needing an unexplained word:
