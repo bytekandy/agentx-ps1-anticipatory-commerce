@@ -74,6 +74,8 @@ dialog::backdrop{background:var(--backdrop)}
 .box textarea:disabled{opacity:.6}
 .icon{width:36px;height:36px;border:1px solid var(--line);background:none;border-radius:8px;font-size:22px;line-height:1;cursor:pointer}
 .icon:hover{border-color:var(--fg)}
+#mic{font-size:16px}
+#mic.on{background:var(--fg);color:var(--bg)}
 .send{width:36px;height:36px;border:0;background:var(--fg);color:var(--bg);border-radius:8px;font-size:18px;font-weight:700;cursor:pointer}
 .send:disabled{background:var(--off-bg);color:var(--faint);cursor:default}
 .chip2{height:36px;padding:0 10px;border:0;background:none;color:var(--dim);border-radius:8px;cursor:pointer;white-space:nowrap}

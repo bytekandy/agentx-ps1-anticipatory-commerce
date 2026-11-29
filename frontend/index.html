@@ -67,8 +67,11 @@
           <button class="item on" data-v="hybrid" data-n="Hybrid"><span><b>Hybrid</b><i>Rules while unsure, learned model once settled. Recommended</i></span><em>&#10003;</em></button>
           <button class="item" data-v="heuristic" data-n="Rules"><span><b>Rules only</b><i>Hand-written rules, no statistics</i></span><em>&#10003;</em></button>
           <button class="item" data-v="learned" data-n="Learned"><span><b>Learned model only</b><i>Statistical model of how risky a commit is</i></span><em>&#10003;</em></button>
+          <div class="foot" title="The first search is free and each further one costs 0.02 of the score. 0 = never search early, so no early commit."><span>Wasted searches</span><b id="limitnum">no limit</b>
+            <input id="limit" type="range" min="0" max="6" step="1" value="6"></div>
         </div>
       </div>
+      <button id="mic" class="icon" hidden title="Speak the request (needs a browser with speech recognition)" aria-label="Speak">&#9679;</button>
       <button id="act" class="send" title="Send" aria-label="Send" disabled>&#8593;</button>
     </div>
     <p class="hint">A word is sent when you type a space and cannot be taken back. To correct yourself, say it: "black, no wait, white".</p>
