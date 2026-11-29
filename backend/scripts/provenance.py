@@ -25,7 +25,7 @@ from typing import Dict, List, Sequence, Tuple
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 import evaluate  # noqa: E402  (the kit's scorer)
-from anticipatory import lexicon, slots, state  # noqa: E402
+from anticipatory import correction, lexicon, slots, state  # noqa: E402
 
 SETS = (("dev", BACKEND / "dev.jsonl"),
         ("dev_extra", BACKEND / "data" / "dev_extra.jsonl"),
@@ -107,9 +107,9 @@ def _switches() -> List[Tuple[str, callable]]:
         return apply
 
     def brand_mode():
-        old = slots._correct_brands
-        slots._correct_brands = lambda tokens, corrected, lex: (tokens, corrected)
-        return lambda: setattr(slots, "_correct_brands", old)
+        old = correction.correct_misspelt_brands
+        correction.correct_misspelt_brands = lambda tokens, corrected, lex: (tokens, corrected)
+        return lambda: setattr(correction, "correct_misspelt_brands", old)
 
     return [
         ("WordNet and Wikidata words", patch(lexicon, "load_generated", lambda paths=None: {})),

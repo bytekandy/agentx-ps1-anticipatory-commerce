@@ -208,8 +208,8 @@ class CueWordsTest(unittest.TestCase):
 def scan(lex, tokens):
     """Walk a request like a reader: Hindi words read through their English meaning, then phrase
     matches and number readings, left to right."""
-    from anticipatory.slots import _gloss_hindi
-    tokens, _ = _gloss_hindi(list(tokens), lex)
+    from anticipatory.correction import gloss_hindi
+    tokens, _ = gloss_hindi(list(tokens), lex)
     phrases, numbers, i = set(), [], 0
     while i < len(tokens):
         match = lex.lookup(tokens, i)

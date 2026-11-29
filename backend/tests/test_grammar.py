@@ -33,6 +33,14 @@ class GrammarModuleTest(unittest.TestCase):
         self.assertIn("aur", grammar.AFTERTHOUGHT_WORDS)
         self.assertIn("in", grammar.ANNOUNCING_CONNECTORS)
         self.assertEqual(grammar.FILTER_NAME_WORDS["rang"], "colour")
+        self.assertIn("from", grammar.BRAND_INTRODUCERS)
+        self.assertIn("ka", grammar.BRAND_FOLLOWERS)
+        self.assertIn("for", grammar.WORDS_BEFORE_A_NON_BRAND_NAME)
+
+    def test_the_name_lists_are_no_longer_in_the_config(self):
+        from anticipatory.config import UnknownConfig
+        for name in ("brand_introducers", "brand_followers", "words_before_a_non_brand_name"):
+            self.assertFalse(hasattr(UnknownConfig(), name), name)
 
 
 class NoFillerListTest(unittest.TestCase):

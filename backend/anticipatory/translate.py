@@ -5,7 +5,7 @@ sources chained together: Dakshina (how Hindi is typed in Roman letters), MUSE a
 each Hindi word means in English). Each line is `roman<TAB>count<TAB>english,english,...`, the most
 attested Hindi word first (so "kala" gives black before art).
 
-The reader (`slots._gloss_hindi`) takes the first meaning its English side can use and lets the
+The reader (`correction.gloss_hindi`) takes the first meaning its English side can use and lets the
 existing English reader do the rest; nothing here knows what a colour or a category is. A spelling
 Dakshina never saw ("baarah") is looked up through the romanisation key (`romanisation_key`):
 the most-used attested spelling with the same key ("barah") supplies the meanings.

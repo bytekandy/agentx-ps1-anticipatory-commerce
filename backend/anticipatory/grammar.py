@@ -112,3 +112,18 @@ something about it, so the reader waits a few words."""
 IRRELEVANCE_NEGATIONS: FrozenSet[str] = frozenset({"doesn't", "doesnt", "don't", "dont", "not", "no", "never"})
 IRRELEVANCE_WORDS: FrozenSet[str] = frozenset({"matter", "matters", "important"})
 """Together they say a filter does not count: "colour doesn't matter", "brand not important"."""
+
+# ---------------------------------------------------------------------------------- names
+
+BRAND_INTRODUCERS: FrozenSet[str] = frozenset({"from", "by", "brand", "only"})
+"""A word right after one of these that nothing explains and that looks like a name is an unknown brand:
+"from Nike", "only Zara". Used by the unknown-word detector (`unknown.py`)."""
+
+BRAND_FOLLOWERS: FrozenSet[str] = frozenset({"brand", "ka", "ki", "ke", "wala", "wali"})
+"""A word right before one of these that nothing explains and that looks like a name is an unknown
+brand: "Nike ka", "Zara wali"."""
+
+WORDS_BEFORE_A_NON_BRAND_NAME: FrozenSet[str] = frozenset({
+    "for", "on", "this", "next", "at", "till", "until", "before", "after", "every", "each", "during"})
+"""A capitalised word after one of these is a day, an event or a place, not a brand: "for Diwali", "on
+Friday"."""

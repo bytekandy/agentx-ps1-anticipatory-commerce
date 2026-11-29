@@ -186,13 +186,8 @@ class UnknownConfig:
     min_length: int = 3                # shorter words are never flagged ("uk", "xl", "rs")
     stopword_rank: int = 300           # words among the 300 most common English words are function words
 
-    # Structure words, as the cue sets in the lexicon are. A word after a brand cue that nothing
-    # explains and that looks like a name is an unknown brand.
-    brand_introducers: Tuple[str, ...] = ("from", "by", "brand", "only")
-    brand_followers: Tuple[str, ...] = ("brand", "ka", "ki", "ke", "wala", "wali")
-    # A capitalised word after these is a day, an event or a place, not a brand ("for Diwali").
-    words_before_a_non_brand_name: Tuple[str, ...] = ("for", "on", "this", "next", "at", "till", "until",
-                                         "before", "after", "every", "each", "during")
+    # The word lists that tell a name from a word (BRAND_INTRODUCERS, BRAND_FOLLOWERS and
+    # WORDS_BEFORE_A_NON_BRAND_NAME) are in `grammar.py` with the other closed classes.
     # A name more common than this in English text is an ordinary word (days, months, cities:
     # friday is rank 914, december 384), not a brand (nike 5380, adidas 7266, puma 12123).
     name_min_rank: int = 2000
