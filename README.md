@@ -89,7 +89,7 @@ The optional web interface and stream server use well-known packages and Python 
 pip install -r requirements-server.txt
 python -m server --static ../frontend        # page and API at http://127.0.0.1:8765/ (docs at /docs)
 python scripts/stream_client.py --live "beige Loomsy sneakers size 10 under 3000"      # WebSocket
-python scripts/stream_client.py --replay-example dev-0004 --delay 300                  # server-sent events
+python scripts/stream_client.py --replay-example dev-0006 --delay 300                  # server-sent events
 ```
 
 It listens on this machine only and refuses another address without an API key (`--api-key` or `STREAM_API_KEY`). The protocol is in [`docs/stream-contract.md`](docs/stream-contract.md).

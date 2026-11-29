@@ -60,8 +60,9 @@ class GlossTest(TranslateTestCase):
 
     def test_an_ambiguous_word_is_left_unread(self):
         # "hari" lists brown, yellow and green: the old hand list reads it, the dictionary must not guess
-        self.assertEqual(self.values("hari sneakers")[("colour", "green")], "synonym")
-        self.assertNotIn(("colour", "brown"), self.values("hari sneakers"))
+        got = self.values("hari sneakers")
+        self.assertNotIn(("colour", "brown"), got)
+        self.assertNotIn(("colour", "green"), got)
 
     def test_a_hindi_size_word_needs_a_size_cue(self):
         self.assertIn(("size", "S"), self.values("chhota size jacket"))

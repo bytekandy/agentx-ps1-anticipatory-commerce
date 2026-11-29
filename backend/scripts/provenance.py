@@ -53,12 +53,9 @@ def entries() -> Dict[str, List[str]]:
         return [w for slot in data.values() for ws in slot.values() for w in ws]
 
     data_dir = BACKEND / "anticipatory" / "data"
-    gaps = lexicon.load_gaps()
     return {
         "WordNet-built words (generated_lexicon.json)": source(data_dir / "generated_lexicon.json"),
         "Wikidata-built words (wikidata_lexicon.json)": source(data_dir / "wikidata_lexicon.json"),
-        "gap words kept by measurement (dictionary_gaps.json)": [
-            w for slot in gaps.values() for ws in slot.values() for w in ws],
         "not-a-size-after words (year, pairs...)": sorted(slots.UNITS_THAT_ARE_NOT_SIZES),
         "contrast words (but, so, same...)": sorted(state.VALUE_CONTRAST_WORDS),
         "negation words and phrases": sorted(state.EXCLUSION_WORDS) + [" ".join(p) for p in state.EXCLUSION_PHRASES],
@@ -113,7 +110,6 @@ def _switches() -> List[Tuple[str, callable]]:
 
     return [
         ("WordNet and Wikidata words", patch(lexicon, "load_generated", lambda paths=None: {})),
-        ("gap words", patch(lexicon, "load_gaps", lambda path=None: {})),
         ("not-a-size-after", patch(slots, "UNITS_THAT_ARE_NOT_SIZES", frozenset())),
         ("contrast words", patch(state, "VALUE_CONTRAST_WORDS", frozenset())),
         ("negation", patch(state, "EXCLUSION_WORDS", frozenset())),

@@ -44,11 +44,10 @@ DEFAULT_CATALOGUE_PATH = Path(__file__).resolve().parents[1] / "catalogue.csv"
 # sources, built offline and kept as data files: WordNet (`generated_lexicon.json`), Wikidata
 # (`wikidata_lexicon.json`) and the Hinglish dictionary (`hinglish_dictionary.tsv`); spoken letter
 # sizes ("extra large", "2xl") are read by rule (`sizes.py`). What no source supplies and a test
-# showed the reader needs is in `dictionary_gaps.json`, each word with its measured cost.
+# showed the reader needs is NOT listed: a word no source knows is unknown (flagged, never an early
+# commit), and the reader says so instead of pretending it generalises.
 
 COMMON_ENGLISH_RANK = 20_000       # a word more common than this in English is an English word
-HINDI_FORM_MAX_ENGLISH_RANK = COMMON_ENGLISH_RANK       # (old name, used by the respelling code)
-_RESPELL_MIN_LENGTH = 4            # shorter words are too easily another word
 
 # ----------------------------------------------------------------------------- cue words
 # The closed classes of grammar words (price and size cues, correction and afterthought markers) are in
@@ -63,20 +62,6 @@ _PRIORITY = {"exact": 0, "variant": 1, "synonym": 2, "generated": 3}
 
 DEFAULT_GENERATED_PATHS = (Path(__file__).resolve().parent / "data" / "generated_lexicon.json",
                            Path(__file__).resolve().parent / "data" / "wikidata_lexicon.json")
-
-
-DEFAULT_GAPS_PATH = Path(__file__).resolve().parent / "data" / "dictionary_gaps.json"
-
-
-def load_gaps(path: Optional[Path] = None) -> Dict[str, Dict[str, List[str]]]:
-    """Words no public source supplies that a test showed the reader needs: {"category": {value:
-    [words]}, "colour": {...}}. Read as synonyms (the same confidence a listed word has). Missing or
-    unreadable file: none."""
-    try:
-        data = json.loads(Path(path or DEFAULT_GAPS_PATH).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return {slot: data[slot] for slot in ("category", "colour") if slot in data}
 
 
 def load_generated(paths: Optional[Sequence[Path]] = None) -> Dict[str, Dict[str, List[str]]]:
@@ -188,7 +173,7 @@ class Lexicon:
         self._table: Dict[Tuple[str, ...], _Entry] = {}
         self._build()
         self._add_learned(learned or {})
-        self._respell: Dict[str, str] = self._build_respell()
+        self._qualifiers: Dict[str, str] = self._build_qualifiers()
         self.known_words: FrozenSet[str] = frozenset(
             {w for key in self._table for w in key}
             | {w for cue in PRICE_CEILING_CUES for w in cue} | SIZE_CUES | CORRECTION_MARKER_WORDS | AFTERTHOUGHT_WORDS
@@ -287,10 +272,6 @@ class Lexicon:
             collect(value, "size", value, "exact")
 
         for slot, known in (("category", self.categories), ("colour", self.colours)):
-            for value, phrases in load_gaps().get(slot, {}).items():
-                if value in known:
-                    for phrase in phrases:
-                        collect(phrase, slot, value, "synonym", inflect=(slot == "category"))
             for value, phrases in self._generated.get(slot, {}).items():
                 if value in known:
                     for phrase in phrases:
@@ -311,33 +292,19 @@ class Lexicon:
                 else:
                     self.conflicts.append((key, meanings))
 
-    def _build_respell(self) -> Dict[str, str]:
-        """transliteration key -> the table word it stands for, for single-word synonyms that are
-        not ordinary English ("neela", "kaala", "chappals", "kurti"). Keys shared by words with
-        different meanings are dropped."""
-        english = english_words()
-        by_key: Dict[str, Dict[str, Tuple[str, str]]] = defaultdict(dict)
-        for key, entry in self._table.items():
-            if len(key) != 1 or entry.kind != "synonym" or len(key[0]) < _RESPELL_MIN_LENGTH:
-                continue
-            rank = english.rank(key[0])
-            if rank is None or rank > HINDI_FORM_MAX_ENGLISH_RANK:
-                by_key[romanisation_key(key[0])][key[0]] = (entry.slot, entry.value)
-        return {k: sorted(words)[0] for k, words in by_key.items()
-                if len({meaning for meaning in words.values()}) == 1}
-
-    def respell(self, text: str) -> Optional[str]:
-        """The listed word that `text` is another romanised spelling of ("neelaa" for "neela"),
-        or None. A word the lexicon, the catalogue or ordinary English already knows is left alone."""
-        if len(text) < _RESPELL_MIN_LENGTH or text in self.known_words \
-                or text in self.catalogue_words:
-            return None
-        rank = english_words().rank(text)
-        if rank is not None and rank <= HINDI_FORM_MAX_ENGLISH_RANK:
-            return None
-        return self._respell.get(romanisation_key(text))
-
-    # -- queries -----------------------------------------------------------------------------
+    def _build_qualifiers(self) -> Dict[str, str]:
+        """qualifier word -> category, read off the catalogue's own category names. "running" is in the
+        name of one category only, "running shoes", so "running sneakers" or "running sandals" means that
+        category. Nothing here is a typed word: a qualifier is any word of a multi-word category name
+        other than its last word, used by that one category, and not already a catalogue word."""
+        owners: Dict[str, set] = {}
+        for category in self.categories:
+            words = re.split(r"[\s-]+", category.lower())
+            for word in words[:-1]:
+                owners.setdefault(word, set()).add(category)
+        named = {key[0] for key in self._table if len(key) == 1}      # words that mean something alone
+        return {w: next(iter(cs)) for w, cs in owners.items()
+                if len(cs) == 1 and len(w) >= 4 and w not in named and w.isalpha()}
 
     def lookup(self, tokens: Sequence[Token], i: int) -> Optional[PhraseMatch]:
         """The longest known phrase starting at tokens[i], or None.
@@ -345,6 +312,9 @@ class Lexicon:
         A phrase of two or more words is still one phrase when a comma or full stop sits inside
         it ("navy, blue", "t, shirt", "extra, large"): the whole phrase has to be a known one,
         so a pause between two separate values ("black, white") is not merged."""
+        qualified = self._qualified_category(tokens, i)       # "running sneakers" is "running shoes"
+        if qualified:
+            return qualified
         spoken = read_size(tokens, i, self.letter_sizes)          # "extra large", "2xl", "small"
         if spoken:
             return PhraseMatch("size", spoken[0], spoken[1], "synonym", self._confidence["synonym"])
@@ -354,6 +324,20 @@ class Lexicon:
             if entry:
                 return PhraseMatch(entry.slot, entry.value, n, entry.kind,
                                    self._confidence[entry.kind])
+        return None
+
+    def _qualified_category(self, tokens: Sequence[Token], i: int) -> Optional["PhraseMatch"]:
+        """A qualifier of one category right before a word that reads as ANOTHER category of the same
+        kind, one that has the same sizes ("running" before "sneakers": both have shoe sizes), names the
+        qualified category. A guess: confidence of a generated word, never an early commit."""
+        target = self._qualifiers.get(tokens[i].text)
+        if not target or i + 1 >= len(tokens):
+            return None
+        following = self.lookup(tokens, i + 1)
+        if (following and following.slot == "category" and following.value != target
+                and self.sizes_for_category(following.value) == self.sizes_for_category(target)):
+            return PhraseMatch("category", target, 1 + following.length, "generated",
+                               self._confidence["generated"])
         return None
 
     def category_has_sizes(self, category: str) -> bool:

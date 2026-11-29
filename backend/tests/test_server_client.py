@@ -54,7 +54,7 @@ class ClientTest(ClientTestCase):
         self.assertEqual(live.splitlines()[1:], rest.splitlines())      # live also prints the start line
 
     def test_replay_modes(self):
-        _, text = self.run_client("--replay-example", "dev-0004", "--delay", "0")
+        _, text = self.run_client("--replay-example", "dev-0006", "--delay", "0")
         self.assertIn("scored: correct=True early_words=2", text)
         _, text = self.run_client("--replay", "navy Nike hoodies size M", "--delay", "0")
         self.assertIn("brand: nike", text)

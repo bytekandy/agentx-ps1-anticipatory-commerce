@@ -2,7 +2,7 @@
 import unittest
 
 from anticipatory import lexicon as lexicon_module
-from anticipatory.lexicon import Lexicon, load_gaps, load_generated, load_rows
+from anticipatory.lexicon import Lexicon, load_generated, load_rows
 from anticipatory.sizes import read_size
 from anticipatory.tokens import tokenize_text
 
@@ -53,18 +53,16 @@ class NoHandTablesTest(unittest.TestCase):
         for name in ("CATEGORY_SYNONYMS", "COLOUR_SYNONYMS", "SIZE_SYNONYMS", "SHADE_SYNONYMS", "COLOUR_WORD_SHADES"):
             self.assertFalse(hasattr(lexicon_module, name), name)
 
-    def test_the_gap_file_holds_only_measured_words(self):
-        import json
+    def test_there_is_no_gap_file_and_no_loader_for_one(self):
+        self.assertFalse(hasattr(lexicon_module, "load_gaps"))
         from pathlib import Path
-        raw = json.loads((Path(lexicon_module.DEFAULT_GAPS_PATH)).read_text(encoding="utf-8"))
-        listed = {w for slot in ("category", "colour") for ws in raw[slot].values() for w in ws}
-        self.assertEqual(listed, set(raw["measured"]))
-        self.assertLess(len(listed), 40)
+        self.assertFalse((Path(lexicon_module.__file__).parent / "data" / "dictionary_gaps.json").exists())
 
-    def test_gap_words_are_read_as_synonyms(self):
+    def test_a_word_no_source_knows_is_not_read(self):
         lex = Lexicon(load_rows())
-        self.assertEqual(lex.lookup(tokenize_text("floaters"), 0).kind, "synonym")
-        self.assertEqual(lex.lookup(tokenize_text("navy blue"), 0).value, "navy")
+        for word in ("floaters", "joggers", "headset", "tee"):
+            with self.subTest(word=word):
+                self.assertIsNone(lex.lookup(tokenize_text(word), 0))
 
     def test_a_word_two_sources_give_to_different_values_is_dropped(self):
         words = [w for slot in load_generated().values() for ws in slot.values() for w in ws]

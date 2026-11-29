@@ -264,13 +264,13 @@ class ReplayStreamTest(ServerTestCase):
                 return [(e.event, e.id, json.loads(e.data)) for e in source.iter_sse()]
 
     def test_an_example_streams_start_words_final_done_in_order(self):
-        events = self.sse(example="dev-0004", delay_ms=0)
-        self.assertEqual([e[0] for e in events], ["start"] + ["word"] * 15 + ["final", "done"])
-        self.assertEqual([e[1] for e in events[1:16]], [str(i) for i in range(1, 16)])
-        self.assertEqual(events[1][2]["trace"]["word"], "I")
+        events = self.sse(example="dev-0006", delay_ms=0)
+        self.assertEqual([e[0] for e in events], ["start"] + ["word"] * 12 + ["final", "done"])
+        self.assertEqual([e[1] for e in events[1:13]], [str(i) for i in range(1, 13)])
+        self.assertEqual(events[1][2]["trace"]["word"], "show")
         final = events[-2][2]
         self.assertTrue(final["evaluation"]["correct"])
-        self.assertAlmostEqual(final["evaluation"]["score"], 0.48)
+        self.assertAlmostEqual(final["evaluation"]["score"], 0.5)
         self.assertEqual(events[-1][2], {"type": "done", "version": 1})
 
     def test_free_text_and_agent_choice(self):
@@ -306,8 +306,8 @@ class ExamplesAndResultsTest(ServerTestCase):
         page = self.client.get("/api/examples", params={"set": "dev", "tag": "correction", "limit": 3}).json()
         self.assertEqual((page["total"], len(page["items"])), (55, 3))
         self.assertEqual(self.client.get("/api/examples", params={"limit": "x"}).status_code, 400)
-        detail = self.client.get("/api/examples/dev-0004").json()
-        self.assertEqual(detail["target"], "P0206")
+        detail = self.client.get("/api/examples/dev-0006").json()
+        self.assertEqual(detail["target"], "P0982")
         self.assertEqual(self.client.get("/api/examples/zzz").status_code, 404)
 
     def test_results(self):

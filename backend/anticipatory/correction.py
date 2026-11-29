@@ -1,14 +1,14 @@
-"""Correcting the words before they are read: five named steps, in this order.
+"""Correcting the words before they are read: four named steps, in this order.
 
 A shopper types "Pacevo's", "neelaa", "snekers", "Northwest", or says "dus number" and "hare sneakers".
 Before any slot is read, the words go through the steps below. Each step is one function that takes the
 tokens and returns tokens; none of them knows what a colour or a category is.
 
   1. `drop_possessives`      "Pacevo's"  -> "Pacevo"
-  2. `respell_romanised`     "neelaa"    -> "neela"   (another Roman spelling of a listed Hindi word)
-  3. `gloss_hindi`           "neela"     -> "blue"    (a Hindi word read through its English meaning)
-  4. `correct_typos`         "snekers"   -> "sneakers" (noisy-channel spelling correction, `spelling.py`)
-  5. `correct_misspelt_brands` "Northwest" -> "Northweft" (a capitalised unexplained word near a brand)
+  2. `gloss_hindi`           "neelaa"    -> "blue"    (a Hindi word read through its English meaning;
+                             another Roman spelling is found through the romanisation key)
+  3. `correct_typos`         "snekers"   -> "sneakers" (noisy-channel spelling correction, `spelling.py`)
+  4. `correct_misspelt_brands` "Northwest" -> "Northweft" (a capitalised unexplained word near a brand)
 
 `correct_words` returns the corrected tokens and two records: which words a spelling fix changed (their
 mentions are guesses) and which a translation changed (also guesses; `firm` when the word has one
@@ -37,18 +37,6 @@ def drop_possessives(tokens: Sequence[Token], lexicon: Lexicon) -> List[Token]:
     for token in tokens:
         stem = token.text[:-2] if token.text.endswith(("'s", "\u2019s")) else None
         out.append(replace(token, text=stem) if stem and stem in lexicon.known_words else token)
-    return out
-
-
-def respell_romanised(tokens: List[Token], lexicon: Lexicon) -> List[Token]:
-    """Another romanised spelling of a listed Hindi word ("neelaa", "kaalaa", "chota") becomes the
-    listed spelling, before the spell-corrector can take it for a typo (which would cost
-    confidence): the two spellings are one word, not a guess."""
-    out = list(tokens)
-    for i, token in enumerate(tokens):
-        listed = lexicon.respell(token.text)
-        if listed:
-            out[i] = replace(token, text=listed)
     return out
 
 
@@ -172,7 +160,6 @@ def correct_misspelt_brands(tokens: List[Token], corrected: FrozenSet[int],
 def correct_words(tokens: Sequence[Token], lexicon: Lexicon) -> CorrectedWords:
     """Run the five steps in order (see the module docstring)."""
     tokens = drop_possessives(tokens, lexicon)
-    tokens = respell_romanised(tokens, lexicon)
     tokens, glossed = gloss_hindi(tokens, lexicon)
     tokens, corrected = correct_typos(tokens, lexicon)
     tokens, corrected = correct_misspelt_brands(tokens, corrected, lexicon)

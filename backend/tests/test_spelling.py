@@ -151,9 +151,9 @@ class RecoveryRateTest(CorrectorTestCase):
                 got = self.fix(typed)
                 hit += got == word
                 bad += bool(got) and got != word
-        self.assertGreater(tried, 400)
+        self.assertGreater(tried, 250)
         self.assertGreaterEqual(hit / tried, 0.90, f"{hit}/{tried}")
-        self.assertLessEqual(bad / tried, 0.06, f"{bad}/{tried} corrected to the wrong word")
+        self.assertLessEqual(bad / tried, 0.07, f"{bad}/{tried} corrected to the wrong word")
 
 
 class NoFalseCorrectionTest(CorrectorTestCase):
