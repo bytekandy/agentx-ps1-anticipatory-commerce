@@ -11,7 +11,7 @@ const apiBase = () => {
   } catch (_) { /* no or bad ?api= */ }
   return location.protocol === "file:" ? "http://127.0.0.1:8765" : location.origin;
 };
-const api = {base: apiBase(), ws: null, es: null};
+const api = {base: apiBase(), ws: null, wsOpening: null, es: null};
 let state = null, sent = "", info = {break_even_risk: 0.0387};
 
 const key = () => $("key").value.trim();
@@ -28,6 +28,7 @@ const say = (msg = "") => { $("status").textContent = msg; };
 
 function reset() {
   if (api.ws) { api.ws.onclose = null; api.ws.close(); api.ws = null; }
+  api.wsOpening = null;                                          // a socket still opening is dropped when it opens
   if (api.es) { api.es.close(); api.es = null; }
   state = {words: 0, committedAt: null, notes: []}; sent = "";
   $("text").value = ""; $("text").disabled = false; $("example").value = ""; sampleText = "";
@@ -128,15 +129,23 @@ function onMessage(msg) {
 }
 
 /* live: one WebSocket, a word goes out each time a space is typed */
+// One socket per request. Words typed while it is still opening wait for that same socket (over a
+// slow network a second socket would start a second agent session and mix the words up), and
+// they are sent in the order they were typed.
 function connect() {
   if (api.ws) return Promise.resolve(api.ws);
-  return new Promise((resolve, reject) => {
+  if (api.wsOpening) return api.wsOpening;
+  const opening = new Promise((resolve, reject) => {
     const ws = new WebSocket(wsUrl("/api/ws", withLimit({agent: $("agent").value})));
     ws.onmessage = onMessage;
-    ws.onopen = () => { api.ws = ws; resolve(ws); };
-    ws.onerror = () => { say("Cannot connect. Is the server running (python -m server)? A wrong API key is refused too."); reject(); };
-    ws.onclose = () => { api.ws = null; };
+    ws.onopen = () => { if (api.wsOpening !== opening) { ws.close(); reject(); return; }   // reset meanwhile
+                        api.wsOpening = null; api.ws = ws; resolve(ws); };
+    ws.onerror = () => { if (api.wsOpening === opening) api.wsOpening = null;
+                         say("Cannot connect. Is the server running (python -m server)? A wrong API key is refused too."); reject(); };
+    ws.onclose = () => { if (api.ws === ws) api.ws = null; };
   });
+  api.wsOpening = opening;
+  return opening;
 }
 async function sendWord(w) { (await connect()).send(JSON.stringify({word: w})); }
 
