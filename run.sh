@@ -15,7 +15,9 @@
 #   picks another one; `--agent file.py:ClassName` works too.)
 #
 # Options for serving:
-#   ./run.sh --voice             also install the speech package and model, so the microphone works in any browser
+#   (the speech package and its 37 MB model are installed on the first run, so the microphone works in any
+#   browser; if that download fails the app still starts, without the server's speech)
+#   ./run.sh --no-voice          skip the speech package and model (typing only, smaller install)
 #   ./run.sh --backend-port 9000 --frontend-port 3000      other ports (--port is the backend's)
 #   ./run.sh --no-browser        do not open a browser
 #   ./run.sh --api-key SECRET --cors-origin http://localhost:3000     any other option goes to `python -m server`
@@ -43,7 +45,7 @@ case "${1:-}" in
 run.sh in short (./run.sh --help for everything)
 
   ./run.sh                          start the page and the API, open the browser (first run sets up)
-  ./run.sh --voice                  the same, with the microphone for any browser
+  ./run.sh --no-voice               skip the speech model (the microphone is installed by default)
   ./run.sh --no-browser             do not open a browser
   ./run.sh --backend-port N --frontend-port N     other ports
 
@@ -92,11 +94,12 @@ esac
 
 backend_port="${BACKEND_PORT:-8765}"
 frontend_port="${FRONTEND_PORT:-5173}"
-voice_flag=()
+voice_flag=(--voice)
 server_args=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --voice) voice_flag=(--voice); shift ;;
+        --no-voice) voice_flag=(); shift ;;
         --no-browser) NO_BROWSER=1; shift ;;
         --backend-port|--port) [ $# -ge 2 ] || die "$1 needs a value"; backend_port="$2"; shift 2 ;;
         --frontend-port) [ $# -ge 2 ] || die "$1 needs a value"; frontend_port="$2"; shift 2 ;;
@@ -112,7 +115,12 @@ up() { curl -s -o /dev/null --max-time 1 "$1"; }
 up "$api/api/health" && die "port $backend_port is already in use (another copy running?); set BACKEND_PORT"
 up "http://127.0.0.1:$frontend_port/" && die "port $frontend_port is already in use; set FRONTEND_PORT"
 
-./backend/setup.sh --setup-only ${voice_flag[@]+"${voice_flag[@]}"}
+if ! ./backend/setup.sh --setup-only ${voice_flag[@]+"${voice_flag[@]}"}; then
+    [ ${#voice_flag[@]} -gt 0 ] || exit 1
+    echo "warning: the speech package or model did not install (offline?); starting without server speech." >&2
+    echo "         Browsers with their own speech recognition still work. Retry later with ./run.sh" >&2
+    ./backend/setup.sh --setup-only
+fi
 
 pids=()
 cleanup() {

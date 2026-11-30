@@ -258,5 +258,16 @@ class BrandStreamTest(unittest.TestCase):
         self.assertEqual([w for w, _ in feed(words)], words)
 
 
+class MissingSpeechPackageTest(unittest.TestCase):
+    def test_a_missing_vosk_is_voice_unavailable_not_a_crash(self):
+        from unittest import mock
+
+        from anticipatory import speech
+        with mock.patch.dict(sys.modules, {"vosk": None}):        # `import vosk` now raises ImportError
+            with self.assertRaises(speech.VoiceUnavailable) as caught:
+                speech.load_recognizer()
+        self.assertIn("./run.sh", str(caught.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -130,7 +130,7 @@ not for dev.
 - `max_wasted_searches` from 0 to 10 on the page slider, API and CLI. At 0 the agent never commits early (dev 38.9); never a wrong commit.
 
 **Product and engineering**
-- One command: `./run.sh` (or `./run.sh --voice`), with the page and API up in about 22 s from nothing.
+- One command: `./run.sh` (the speech model installs with it), with the page and API up in about 22 s from nothing.
 - Live WebSocket, REST, SSE replay, upload-and-score a test file, catalogue search-as-you-type.
 - Server output is identical to the official scorer on all 900 requests.
 - 617 tests; all five result files regenerate byte for byte from a fresh clone.
@@ -176,7 +176,7 @@ should expect on the hidden set.
 
 ## 5. Demo plan (live, about 90 s)
 
-Run `./run.sh --voice` beforehand and have the page open.
+Run `./run.sh` beforehand and have the page open.
 
 | Step | Do | Point at |
 |---|---|---|

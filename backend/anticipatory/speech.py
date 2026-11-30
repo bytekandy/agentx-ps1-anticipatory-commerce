@@ -116,17 +116,17 @@ def _model(model_dir: str):
     try:
         import vosk
     except ImportError:
-        raise VoiceUnavailable("speech input needs `pip install -r requirements-voice.txt` (vosk)")
+        raise VoiceUnavailable("speech input needs the speech package: start with `./run.sh` (it installs the speech package), or `pip install -r requirements-voice.txt`")
     if not Path(model_dir).exists():
-        raise VoiceUnavailable(f"no speech model in {model_dir}; run `python scripts/listen.py --download` once")
+        raise VoiceUnavailable(f"no speech model in {model_dir}; start with `./run.sh` (it downloads the model), or run `python scripts/listen.py --download` once")
     vosk.SetLogLevel(-1)
     return vosk.Model(model_dir)
 
 
 def load_recognizer(model_dir: Path = MODEL_DIR, limit_vocabulary: bool = True):
     """A new recogniser for one speaker. The model (about a second to load) is loaded once and shared."""
+    model = _model(str(model_dir))                     # raises VoiceUnavailable when vosk or the model is missing
     import vosk
-    model = _model(str(model_dir))
     if limit_vocabulary:
         # only words the model can pronounce: it has none of the shop's brand names, and asking for them
         # would only make Vosk print a warning for each

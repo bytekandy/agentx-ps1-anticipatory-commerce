@@ -32,11 +32,9 @@ Stop both with **Ctrl-C**. On macOS you can instead double-click `start.command`
 
 If no browser opens (for example on a remote machine), run `./run.sh --no-browser` and open the address it prints yourself.
 
-For the microphone to work in every browser, add `--voice` once:
-
-```
-./run.sh --voice
-```
+The first run also installs the speech package and the 37 MB speech model, so the microphone works in every browser.
+If that download fails (for example offline), the app still starts and tells you so.
+To skip it (typing only, smaller install), use `./run.sh --no-voice`.
 
 This also installs the speech package and downloads the 37 MB speech model into `backend/models/` (55 MB on disk). It is safe to repeat; nothing is downloaded twice.
 
@@ -48,7 +46,7 @@ This also installs the speech package and downloads the 37 MB speech model into 
 
 | Command | Runs | Example |
 |---|---|---|
-| `./run.sh` or `./run.sh serve` | the API and the page | `./run.sh --voice --no-browser` |
+| `./run.sh` or `./run.sh serve` | the API and the page | `./run.sh --no-voice --no-browser` |
 | `./run.sh evaluate [options]` | `backend/evaluate.py`, the organisers' scorer | `./run.sh evaluate --data my_file.jsonl --limit 50` |
 | `./run.sh search WORDS` | `backend/search.py`, the kit's catalogue search | `./run.sh search black running shoes` |
 | `./run.sh ask "request" [options]` | `backend/scripts/ask.py`, one request in the terminal | `./run.sh ask "navy hoodie size M under 2000"` |
@@ -61,7 +59,7 @@ Options for **serving** (anything `run.sh` does not recognise goes to the server
 
 | Option | Meaning |
 |---|---|
-| `--voice` | also install the speech package and model |
+| `--no-voice` | skip the speech package and model (they are installed by default) |
 | `--no-browser` | do not open a browser |
 | `--backend-port N` (or `--port N`) | the API port (default 8765) |
 | `--frontend-port N` | the page port (default 5173) |
@@ -98,7 +96,7 @@ There are two ways to turn speech into words, and the page chooses for you.
 |---|---|---|
 | **When it is used** | When the browser has one (Chrome, Edge). It is tried first. | When the browser has none (Firefox and others), or when the browser's fails (offline, blocked). Add `?voice=server` to the address to force it. |
 | **Where it runs** | In the browser. Chrome sends the audio to Google's servers. | On this machine only. Nothing leaves it. |
-| **Needs** | Nothing installed. | `./run.sh --voice` once (package and 37 MB model). |
+| **Needs** | Nothing installed. | Installed by `./run.sh` on the first run (package and 37 MB model); `--no-voice` skips it. |
 | **Brand names** | Not specially handled: "Loomsy" may come out as "lumsy". | The small model has no pronunciations for the shop's brands, so a step called the brand ear puts a brand back when what was heard *sounds like* exactly one brand ("looms see" becomes Loomsy). Each substitution is shown. Two brands, Audora and Horavo, are too short to match safely. |
 | **When a request ends** | You click the mic again. | Ten seconds of silence after you have spoken, or you click again. |
 
@@ -194,7 +192,7 @@ Note on `train_risk.py`: it is deterministic, but the committed `risk_model.json
 | The page says it cannot connect | The API is not running, or the page was opened as a file. Start it with `./run.sh`, or open the address `run.sh` prints. A wrong API key is refused the same way. |
 | 401 from the API | The server was started with `--api-key`; paste the key into the page's "API key" box, or send the header. |
 | The mic button says the microphone is blocked | Allow the microphone in the address bar. It only works on `localhost`, `127.0.0.1` or `https`. |
-| "voice_unavailable" or "no speech model" | Run `./run.sh --voice` (or `python scripts/listen.py --download` in `backend/`). |
+| "voice_unavailable" or "no speech model" | Run `./run.sh` without `--no-voice` (or `python scripts/listen.py --download` in `backend/`). |
 | The mic stops after ten seconds of nothing | That is the design: ten seconds without a word stops it. Click again. |
 | The terminal microphone fails | `listen.py` needs `sounddevice` and the PortAudio library; use `--wav FILE`, or use the page's microphone. |
 | Uploaded file shows no score | Its requests have no `target`, or a `target` that is not a product id in the catalogue. Only requests with a known target are scored. |
@@ -204,7 +202,7 @@ Note on `train_risk.py`: it is deterministic, but the committed `risk_model.json
 | | |
 |---|---|
 | Fresh clone, first `./run.sh test` (environment, install, 611 tests) | 75 seconds |
-| `./run.sh --voice` from nothing to both servers up | 22 seconds |
+| `./run.sh` from nothing to both servers up | 22 seconds |
 | Private environment on disk / speech model on disk | 36 MB / 55 MB |
 | Server packages installed | fastapi 0.165.0, uvicorn 0.55.0, httpx 0.29.0, httpx-sse 0.4.3, pydantic 2.14.4, starlette 1.10.0, websockets 17.4 |
 | Speech packages | vosk 0.3.45, sounddevice 0.5.6 |
