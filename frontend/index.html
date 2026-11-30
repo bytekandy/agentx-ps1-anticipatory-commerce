@@ -51,11 +51,13 @@
 
   <footer class="composer">
     <p id="status" class="status"></p>
+    <canvas id="viz" class="viz" aria-hidden="true"></canvas>
     <div class="box">
       <button id="plus" class="icon" title="New query" aria-label="New query">+</button>
       <textarea id="text" rows="1" placeholder="Say what you want, e.g. black running shoes size nine, under two thousand..." autofocus></textarea>
       <input type="hidden" id="example" value="">
       <input type="hidden" id="agent" value="hybrid">
+      <button id="reset" class="chip2" type="button" title="Stop the mic and any replay, and clear the request and the answer">Reset</button>
       <div class="pop">
         <button class="chip2" data-pop="samplepop">Samples <i class="car"></i></button>
         <div class="menu up" id="samplepop">
