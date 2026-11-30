@@ -127,11 +127,12 @@ class RunTest(unittest.TestCase):
         _, out = self.drive("beige looms see sneakers size ten", brand_ear=False)
         self.assertNotIn("read as", out)
 
-    def test_words_it_cannot_use_get_an_honest_answer_not_a_random_product(self):
+    def test_words_it_cannot_use_get_a_guess_with_a_warning(self):
         answered, out = self.drive("my name is and carrot")
         self.assertEqual(answered, 1)
         self.assertIn("I did not understand anything I can search for (heard: my name is and carrot)", out)
-        self.assertNotIn("Final answer", out)
+        self.assertIn("Warning: Guess, might be wrong", out)
+        self.assertIn("Final answer", out)
 
 
 class VocabularyTest(unittest.TestCase):
@@ -256,6 +257,17 @@ class BrandStreamTest(unittest.TestCase):
         # words that are all shop words are never read as a brand, whatever they sound like
         words = "tan ten under black".split()
         self.assertEqual([w for w, _ in feed(words)], words)
+
+
+class MissingSpeechPackageTest(unittest.TestCase):
+    def test_a_missing_vosk_is_voice_unavailable_not_a_crash(self):
+        from unittest import mock
+
+        from anticipatory import speech
+        with mock.patch.dict(sys.modules, {"vosk": None}):        # `import vosk` now raises ImportError
+            with self.assertRaises(speech.VoiceUnavailable) as caught:
+                speech.load_recognizer()
+        self.assertIn("./run.sh", str(caught.exception))
 
 
 if __name__ == "__main__":

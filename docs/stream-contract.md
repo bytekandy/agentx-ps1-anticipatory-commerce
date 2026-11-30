@@ -209,11 +209,11 @@ The commit word of the same request:
  "product": {"...": "as above"},
  "filters": {"category": "sneakers", "colour": "beige", "size": "10", "brand": "Loomsy", "max_price": 3000},
  "unresolved": [], "commit": {"seq": 8, "product_id": "P0081", "product": {"...": "as above"}},
- "searches": 1, "evaluation": null, "not_matched": []}
+ "searches": 1, "evaluation": null, "not_matched": [], "guess_warning": null}
 ```
 `final_product_id` / `product` are the answer after the whole request was re-read (they can be
 `null` if nothing matched). `commit` is the early commit, or `null` if the agent never committed.
-`not_matched` lists what was asked for that the answer does not have, because nothing in the shop fits every filter and the search gave one up (for example `["colour: asked blue, the answer is black"]`); it is empty when the answer fits everything. `evaluation` is `null` for free text. For a replayed dev example it holds the kit's own scoring:
+`not_matched` lists what was asked for that the answer does not have, because nothing in the shop fits every filter and the search gave one up (for example `["colour: asked blue, the answer is black"]`); it is empty when the answer fits everything. `guess_warning` is set when the answer is a guess and starts "Guess, might be wrong:" (nothing in the request could be searched for; nothing in the shop fits everything asked, so the answer is the closest; or several products fit and the answer is one of them; exactly one fitting product is no guess). The page and the terminal show it as a warning. It is not part of the agent's output, so the score never depends on it. `evaluation` is `null` for free text. For a replayed dev example it holds the kit's own scoring:
 ```json
 {"target": "P0982", "target_product": {"...": "..."}, "correct": true, "wrong_commits": 0,
  "early_words": 2, "early_share": 0.1667, "oracle_share": 0.25, "searches": 1, "score": 0.5,

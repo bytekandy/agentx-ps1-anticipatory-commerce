@@ -15,7 +15,7 @@ same words once more, with the same functions, and turns the findings into one `
 Nothing here changes what the agent does; it only explains it.
 """
 from dataclasses import dataclass
-from typing import List, Mapping, Optional, Sequence
+from typing import Iterable, List, Mapping, Optional, Sequence
 
 from .config import Config, DEFAULT_CONFIG
 from .correction import correct_words
@@ -110,6 +110,41 @@ def unmatched(filters: Mapping[str, object], product: Optional[Mapping[str, obje
     if filters.get("min_price") is not None and int(product["price"]) < int(filters["min_price"]):
         out.append(f"price: asked at least Rs. {filters['min_price']}, the answer costs Rs. {product['price']}")
     return out
+
+
+GUESS = "Guess, might be wrong: "
+
+
+def fitting(filters: Mapping[str, object], rows: Iterable[Mapping[str, object]]) -> int:
+    """How many catalogue products fit every filter (the kit's own rule: exact and case-insensitive,
+    prices as bounds)."""
+    n = 0
+    for row in rows:
+        ok = all(filters.get(k) is None or str(row.get(k) or "").lower() == str(filters[k]).lower()
+                 for k in ("category", "colour", "brand", "size"))
+        price = int(row["price"])
+        ok = ok and (filters.get("max_price") is None or price <= int(filters["max_price"]))
+        ok = ok and (filters.get("min_price") is None or price >= int(filters["min_price"]))
+        n += ok
+    return n
+
+
+def guess_warning(filters: Mapping[str, object], product: Optional[Mapping[str, object]],
+                  rows: Iterable[Mapping[str, object]]) -> Optional[str]:
+    """A warning when the answer is a guess, worded so it cannot be mistaken for a commit: nothing in the request
+    could be searched for, nothing in the shop fits everything asked (the answer is the closest), or several
+    products fit and the answer is one of them. Exactly one fitting product is not a guess. It only ever
+    accompanies the answer: the agent's output, and so the score, does not depend on it."""
+    if not product:
+        return None
+    if not any(filters.get(k) is not None for k in ("category", "colour", "brand", "size", "min_price", "max_price")):
+        return GUESS + "nothing in your words could be searched for, so this product is a placeholder, not a match."
+    n = fitting(filters, rows)
+    if n == 0:
+        return GUESS + "nothing in the shop fits everything you asked, so this is the closest one."
+    if n > 1:
+        return GUESS + f"{n} products fit what you said, and this is one of them."
+    return None
 
 
 def waiting_for(snapshot: Snapshot) -> Optional[str]:

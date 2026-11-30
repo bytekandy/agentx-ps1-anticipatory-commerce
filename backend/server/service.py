@@ -23,7 +23,7 @@ from typing import Any, Dict, Iterator, List, Optional, Sequence
 
 from anticipatory.agent import AnticipatoryAgent
 from anticipatory.config import DEFAULT_CONFIG, Config, with_search_limit
-from anticipatory.explain import unmatched
+from anticipatory.explain import guess_warning, unmatched
 from anticipatory.policy import ToolsCatalog
 from anticipatory.learned import LearnedStore, learn_from_request
 from anticipatory.lexicon import Lexicon
@@ -120,7 +120,7 @@ class Run:
         return final_event(len(self.words), final_id, product,
                            snapshot.filters, [u.label() for u in snapshot.unresolved],
                            self._commit_view(), self.tools.searches, self._evaluation(final_id),
-                           unmatched(snapshot.filters, product))
+                           unmatched(snapshot.filters, product), guess_warning(snapshot.filters, product, self.service.directory.all()))
 
     def _evaluation(self, final_id: Optional[str]) -> Optional[Dict[str, Any]]:
         """Score a replayed dev request with the kit's own scorer; None for free text."""

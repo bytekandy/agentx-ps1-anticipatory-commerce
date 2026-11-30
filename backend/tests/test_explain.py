@@ -92,6 +92,37 @@ class UnmatchedTest(unittest.TestCase):
         self.assertTrue(any(line.startswith("budget") for line in final["not_matched"]), final["not_matched"])
 
 
+class GuessWarningTest(unittest.TestCase):
+    """An answer that is a guess is shown, with a warning that cannot be mistaken for a commit."""
+
+    ROWS = [{"category": "shirts", "colour": "black", "size": "XS", "brand": "Loomsy", "price": 1599},
+            {"category": "shirts", "colour": "black", "size": "M", "brand": "Loomsy", "price": 999},
+            {"category": "caps", "colour": "red", "size": "", "brand": "Pacevo", "price": 350}]
+
+    def warn(self, filters, product=0):
+        from anticipatory.explain import guess_warning
+        return guess_warning(filters, self.ROWS[product], self.ROWS)
+
+    def test_the_three_kinds_of_guess_and_the_one_that_is_not(self):
+        self.assertIn("placeholder", self.warn({}))
+        self.assertIn("closest one", self.warn({"colour": "blue"}))
+        self.assertIn("2 products fit", self.warn({"category": "shirts", "colour": "black"}))
+        self.assertIsNone(self.warn({"category": "shirts", "size": "XS"}))          # exactly one fits
+
+    def test_every_warning_starts_the_same_way_and_no_product_means_no_warning(self):
+        from anticipatory.explain import GUESS, guess_warning
+        self.assertTrue(self.warn({}).startswith(GUESS) and "might be wrong" in GUESS)
+        self.assertIsNone(guess_warning({}, None, self.ROWS))
+
+    def test_hey_gets_a_product_and_the_warning_through_the_interface(self):
+        from server.service import StreamService
+        final = StreamService().run(["hey"])[-1]
+        self.assertIsNotNone(final["product"])
+        self.assertIn("might be wrong", final["guess_warning"])
+        sure = StreamService().run("hi, I want Loomsy navy blue casual sneakers within forty five hundred, size 7 if you have it".split())[-1]
+        self.assertIsNone(sure["guess_warning"])
+
+
 class TraceRequestTest(unittest.TestCase):
     def test_the_trace_shows_every_stage_and_the_commit(self):
         import sys

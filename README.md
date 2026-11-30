@@ -30,7 +30,7 @@ macOS, Linux, or Git Bash / WSL on Windows; Python 3.11 or newer and `curl` (the
 
 ```
 ./run.sh                    # sets up on the first run, starts the page and the API, opens your browser
-./run.sh --voice            # the same, and installs the speech model so the microphone works in any browser
+./run.sh --no-voice         # the same without the speech model (the microphone is installed by default)
 ./run.sh evaluate --data backend/data/dev_hinglish.jsonl     # the organisers' scorer on one set
 ./run.sh ask "navy hoodie size M under 2000"                  # one request in the terminal, word by word
 ./run.sh trace "beige Loomsy sneakers size 10 under 3000 please"     # every stage on every word

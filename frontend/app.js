@@ -96,9 +96,10 @@ function recap() {
 function showFinal(f) {
   recap();
   const gaveUp = (f.not_matched || []).length ? `<div class="meta">Not what you asked for, because nothing in the shop fits everything: ${esc(f.not_matched.join("; "))}</div>` : "";
+  const guess = f.guess_warning ? `<div class="meta warn"><strong>${esc(f.guess_warning.split(":")[0])}:</strong>${esc(f.guess_warning.slice(f.guess_warning.indexOf(":") + 1))}</div>` : "";
   const same = f.commit && f.commit.product_id === f.final_product_id;
   setCard("final", f.product, "Nothing matched.",
-    `<div class="meta">${f.commit ? (same ? "same as the early commit" : "different from the early commit") : "no early commit"} · ${f.searches} search${f.searches === 1 ? "" : "es"}</div>${gaveUp}`, "good");
+    `<div class="meta">${f.commit ? (same ? "same as the early commit" : "different from the early commit") : "no early commit"} · ${f.searches} search${f.searches === 1 ? "" : "es"}</div>${gaveUp}${guess}`, "good");
   if (f.final_product_id) {
     const b = document.createElement("button"); b.className = "accept"; b.textContent = "This is what I wanted";
     b.addEventListener("click", async () => {

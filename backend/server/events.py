@@ -35,6 +35,9 @@ class ProductDirectory:
                 "category": row["category"], "colour": row["colour"], "size": row["size"] or None,
                 "price": int(row["price"]), "description": row.get("description", "")}
 
+    def all(self) -> List[Dict[str, Any]]:
+        return list(self._by_id.values())
+
     def get(self, product_id: Optional[str]) -> Optional[Dict[str, Any]]:
         return self._by_id.get(product_id) if product_id else None
 
@@ -91,10 +94,12 @@ def word_event(record: TraceRecord, commit: Optional[Dict[str, Any]],
 def final_event(words: int, final_id: Optional[str], product: Optional[Dict[str, Any]],
                 filters: Dict[str, Any], unresolved: List[str], commit: Optional[Dict[str, Any]],
                 searches: int, evaluation: Optional[Dict[str, Any]] = None,
-                not_matched: Optional[List[str]] = None) -> Dict[str, Any]:
+                not_matched: Optional[List[str]] = None,
+                guess_warning: Optional[str] = None) -> Dict[str, Any]:
     return {"type": "final", "version": VERSION, "words": words, "final_product_id": final_id,
             "product": product, "filters": filters, "unresolved": unresolved, "commit": commit,
-            "searches": searches, "evaluation": evaluation, "not_matched": not_matched or []}
+            "searches": searches, "evaluation": evaluation, "not_matched": not_matched or [],
+            "guess_warning": guess_warning}
 
 
 def error_body(code: str, message: str) -> Dict[str, Any]:
