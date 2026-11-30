@@ -53,6 +53,7 @@ main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
 .card.empty{display:none}
 .card h3{margin:0 0 4px;font-size:17px;font-weight:600}
 .meta{color:var(--dim);font-size:13px}
+.meta.warn{margin-top:6px;padding-left:8px;border-left:2px solid currentColor;color:inherit}
 
 .composer{padding:0 24px 20px;width:100%;max-width:1080px;margin:0 auto}
 .status{min-height:20px;margin:0 0 4px;font-size:13px}

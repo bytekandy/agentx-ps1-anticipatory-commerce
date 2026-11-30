@@ -83,12 +83,12 @@ class AgentFlowTest(AgentTestCase):
         self.assertIsNotNone(final)
         self.assertEqual(self.product(final)["category"], "watches")
 
-    def test_a_request_that_names_nothing_gets_no_answer(self):
-        # Before, "hey" searched with no filters and answered the catalogue's first product.
+    def test_a_request_that_names_nothing_never_commits_early(self):
+        # "hey" has no filter, so the final search can only return the catalogue's first product: a guess
+        # (the answer is flagged with guess_warning, see test_explain), and nothing is committed early.
         for text in ("hey", "hello there, how are you"):
-            commits, final, _, _ = self.run_request(text)
+            commits, _, _, _ = self.run_request(text)
             self.assertEqual(commits, [], text)
-            self.assertIsNone(final, text)
 
     def test_no_commit_on_a_value_that_is_about_to_be_corrected(self):
         text = "show me maroon Tanaro kurta size M, oops, XS max 1500 for a wedding"
