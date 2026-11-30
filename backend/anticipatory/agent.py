@@ -133,6 +133,10 @@ class AnticipatoryAgent:
 
         order = sorted(filters, key=drop_key)
         while True:
+            # No filter left (nothing was understood, or every one was dropped): any product the
+            # search returns is only the catalogue's first, not an answer, so give none ("hey").
+            if not filters:
+                return None
             hits = allowed(self.catalog.find(filters, query, k), snapshot.excluded)
             if hits:
                 return hits[0]["product_id"]

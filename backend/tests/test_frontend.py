@@ -52,6 +52,12 @@ class StretchGoalControlsTest(unittest.TestCase):
         self.assertIn("webkitSpeechRecognition", self.js)          # the browser's own, used first when it exists
         self.assertIn("voice=server", self.js)                     # a way to force the server's
 
+    def test_a_visualiser_shows_while_the_mic_is_on(self):
+        self.assertIn('<canvas id="viz"', self.html)
+        self.assertIn("createAnalyser", self.js)                    # it follows the mic's frequencies
+        self.assertIn('if (s === "on") viz.start(voice); else viz.stop();', self.js)   # every way the mic stops ends it
+        self.assertIn("prefers-reduced-motion", self.js)
+
 
 
 class SamplesPopupTest(unittest.TestCase):

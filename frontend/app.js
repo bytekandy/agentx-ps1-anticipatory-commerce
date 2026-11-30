@@ -171,7 +171,14 @@ function updateAction() {
 }
 let sampleText = "";
 $("act").addEventListener("click", () => { if ($("example").value) replay(); else finish(); });
-$("plus").addEventListener("click", reset);
+// Reset (and +): stop the mic, whichever recogniser is on, then clear everything for a fresh request.
+function resetAll() {
+  if (voice) stopVoice(false);
+  if (rec) { rec.userStopped = true; rec.stop(); }
+  micState("idle"); reset(); $("text").focus();
+}
+$("plus").addEventListener("click", resetAll);
+$("reset").addEventListener("click", resetAll);
 $("text").addEventListener("input", updateAction);
 $("delay").addEventListener("input", () => { $("delaynum").textContent = $("delay").value + " ms"; });
 
@@ -218,7 +225,84 @@ const forceServer = new URLSearchParams(location.search).get("voice") === "serve
 const WORKLET = `class Tap extends AudioWorkletProcessor{process(i){const c=i[0][0];if(c)this.port.postMessage(c.slice());return true}}registerProcessor("tap",Tap);`;
 const BLOCK = 4000;                                              // 0.25 s of 16 kHz audio: the server counts silence in these
 let voice = null;
-const micState = s => { $("mic").classList.toggle("on", s === "on"); $("mic").classList.toggle("wait", s === "wait"); };
+const micState = s => {
+  $("mic").classList.toggle("on", s === "on"); $("mic").classList.toggle("wait", s === "wait");
+  if (s === "on") viz.start(voice); else viz.stop();
+};
+/* The visualiser: bars above the input box that follow the frequencies of the voice while the mic is on, and a
+   ring on the mic button that grows with loudness. It only listens: nothing it does reaches the recogniser.
+   With the server's recogniser it taps the stream and audio context startVoice already has; the browser's own
+   recogniser gives the page no audio, so then it opens a stream of its own and closes it when the mic stops. */
+const viz = (() => {
+  const BARS = 64, LOW = 85, HIGH = 4000;                       // roughly the band speech lives in, in Hz
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let run = null;                                                // {ctx, stream, own, src, an, raf, bars}
+  function draw() {
+    const r = run; if (!r) return;
+    const cv = $("viz"), g = cv.getContext("2d"), dpr = window.devicePixelRatio || 1;
+    const w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    const freq = new Uint8Array(r.an.frequencyBinCount), wave = new Float32Array(r.an.fftSize);
+    r.an.getByteFrequencyData(freq); r.an.getFloatTimeDomainData(wave);
+    let sq = 0; for (const v of wave) sq += v * v;
+    const level = Math.min(1, Math.sqrt(sq / wave.length) * 12);   // loudness, 0 to 1
+    const binHz = r.ctx.sampleRate / r.an.fftSize;
+    for (let i = 0; i < BARS; i++) {                             // log-spaced bands so low and high voices both show
+      const lo = LOW * Math.pow(HIGH / LOW, i / BARS), hi = LOW * Math.pow(HIGH / LOW, (i + 1) / BARS);
+      const a = Math.floor(lo / binHz), b = Math.max(a + 1, Math.ceil(hi / binHz));
+      let peak = 0; for (let k = a; k < b && k < freq.length; k++) peak = Math.max(peak, freq[k]);
+      r.bars[i] = Math.max(Math.pow(peak / 255, 0.6), r.bars[i] * 0.86);   // boosted so quiet sounds rise too; falls back gently
+    }
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--fg").trim() || "#fff";
+    const line = Math.max(2, Math.round(2 * dpr));               // the flat line that still shows the mic is on
+    if (calm.matches) {                                          // reduced motion: one quiet level meter
+      g.fillRect(0, (h - line) / 2, Math.max(line, w * level), line);
+    } else {
+      const slot = w / BARS, bw = Math.max(line, Math.min(4 * dpr, slot * 0.5));
+      g.beginPath();
+      for (let i = 0; i < BARS; i++) {                           // thin rounded bars, mirrored about the middle
+        const bh = Math.max(line, r.bars[i] * h), x = i * slot + (slot - bw) / 2, y = (h - bh) / 2;
+        if (g.roundRect) g.roundRect(x, y, bw, bh, bw / 2); else g.rect(x, y, bw, bh);
+      }
+      g.fill();
+      $("mic").style.setProperty("--lvl", level.toFixed(3));
+    }
+    r.raf = requestAnimationFrame(draw);
+  }
+  function begin(ctx, stream, own) {
+    const src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser();
+    an.fftSize = 4096; an.smoothingTimeConstant = 0.7; an.minDecibels = -85; an.maxDecibels = -40;   // a narrow range: ordinary speech fills the bars
+    src.connect(an);                                             // an analyser needs no output: nothing is played
+    run = {ctx, stream, own, src, an, raf: 0, bars: new Array(BARS).fill(0)};
+    $("viz").classList.add("on"); $("mic").classList.add("live");
+    draw();
+  }
+  async function start(v) {
+    if (run || start.pending) return;                            // already showing (the browser recogniser restarts itself)
+    if (v && v.ctx && v.stream) { begin(v.ctx, v.stream, false); return; }
+    if (!navigator.mediaDevices || !window.AnalyserNode) return;  // no visualiser; the mic still works and pulses
+    const ticket = start.pending = {};
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, echoCancellation: true, noiseSuppression: true}});
+      if (start.pending !== ticket) { stream.getTracks().forEach(t => t.stop()); return; }   // the mic stopped meanwhile
+      start.pending = null;
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === "suspended") ctx.resume().catch(() => {});
+      begin(ctx, stream, true);
+    } catch (_) { if (start.pending === ticket) start.pending = null; }   // blocked: fall back to the plain pulse
+  }
+  function stop() {
+    start.pending = null;
+    $("viz").classList.remove("on"); $("mic").classList.remove("live"); $("mic").style.removeProperty("--lvl");
+    const r = run; if (!r) return; run = null;
+    cancelAnimationFrame(r.raf);
+    const cv = $("viz"); cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
+    try { r.src.disconnect(); } catch (_) {}
+    if (r.own) { r.stream.getTracks().forEach(t => t.stop()); r.ctx.close().catch(() => {}); }
+  }
+  return {start, stop};
+})();
 function resampler(inRate, outRate) {
   const ratio = inRate / outRate; let pos = 0, rest = new Float32Array(0);
   return chunk => {
