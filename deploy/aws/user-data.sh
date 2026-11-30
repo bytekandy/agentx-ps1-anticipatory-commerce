@@ -6,6 +6,7 @@ exec > >(tee -a /var/log/agentx-setup.log) 2>&1
 
 REPO="__REPO__"
 BRANCH="__BRANCH__"
+DOMAIN="__DOMAIN__"
 APP=/opt/agentx/app
 
 export DEBIAN_FRONTEND=noninteractive
@@ -48,9 +49,11 @@ systemctl enable --now agentx
 TOKEN=$(curl -s -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
 IP=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/public-ipv4)
 HOST="${IP//./-}.sslip.io"
+SITES="$HOST"
+[ -n "$DOMAIN" ] && SITES="$DOMAIN, $HOST"
 
 cat > /etc/caddy/Caddyfile <<CADDY
-$HOST {
+$SITES {
 	encode gzip
 	request_body {
 		max_size 6MB

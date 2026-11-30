@@ -13,6 +13,8 @@ if [ -n "$IDS" ]; then
   aws ec2 terminate-instances --instance-ids $IDS >/dev/null
   aws ec2 wait instance-terminated --instance-ids $IDS
 fi
+ALLOC=$(aws ec2 describe-addresses --filters "Name=tag:Name,Values=$NAME" --query 'Addresses[0].AllocationId' --output text)
+[ "$ALLOC" != "None" ] && aws ec2 release-address --allocation-id "$ALLOC" && echo "released Elastic IP $ALLOC"
 SG=$(aws ec2 describe-security-groups --filters "Name=group-name,Values=$NAME" --query 'SecurityGroups[0].GroupId' --output text)
 [ "$SG" != "None" ] && aws ec2 delete-security-group --group-id "$SG" && echo "deleted security group $SG"
 aws ec2 delete-key-pair --key-name "$NAME" >/dev/null 2>&1 && echo "deleted key pair $NAME"

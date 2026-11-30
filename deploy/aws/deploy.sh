@@ -8,6 +8,7 @@ REGION="${REGION:-ap-southeast-2}"
 NAME="${NAME:-agentx-ps1}"
 INSTANCE_TYPE="${INSTANCE_TYPE:-t4g.small}"
 BRANCH="${BRANCH:-$(git rev-parse --abbrev-ref HEAD)}"
+DOMAIN="${DOMAIN:-agentx.kairx.dev}"      # empty for none; its A record must point at the Elastic IP
 REPO="${REPO:-https://github.com/bytekandy/agentx-ps1-anticipatory-commerce.git}"
 KEY_FILE="$HOME/.ssh/$NAME.pem"
 aws() { command aws --region "$REGION" "$@"; }
@@ -44,7 +45,7 @@ fi
 AMI=$(aws ssm get-parameter --name /aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id \
   --query Parameter.Value --output text)
 USER_DATA=$(mktemp)
-sed -e "s#__REPO__#$REPO#" -e "s#__BRANCH__#$BRANCH#" user-data.sh > "$USER_DATA"
+sed -e "s#__REPO__#$REPO#" -e "s#__BRANCH__#$BRANCH#" -e "s#__DOMAIN__#$DOMAIN#" user-data.sh > "$USER_DATA"
 
 ID=$(aws ec2 run-instances --image-id "$AMI" --instance-type "$INSTANCE_TYPE" --key-name "$NAME" \
   --security-group-ids "$SG" --user-data "file://$USER_DATA" \
@@ -55,8 +56,15 @@ ID=$(aws ec2 run-instances --image-id "$AMI" --instance-type "$INSTANCE_TYPE" --
 rm -f "$USER_DATA"
 echo "launched $ID, waiting for it to run..."
 aws ec2 wait instance-running --instance-ids "$ID"
-IP=$(aws ec2 describe-instances --instance-ids "$ID" --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)
+# A fixed address (Elastic IP) that the domain points at: reuse the project's, or make one.
+ALLOC=$(aws ec2 describe-addresses --filters "Name=tag:Name,Values=$NAME" --query 'Addresses[0].AllocationId' --output text)
+if [ "$ALLOC" = "None" ]; then
+  ALLOC=$(aws ec2 allocate-address --domain vpc --tag-specifications "ResourceType=elastic-ip,Tags=[{Key=Name,Value=$NAME}]" --query AllocationId --output text)
+fi
+aws ec2 associate-address --instance-id "$ID" --allocation-id "$ALLOC" --allow-reassociation >/dev/null
+IP=$(aws ec2 describe-addresses --allocation-ids "$ALLOC" --query 'Addresses[0].PublicIp' --output text)
 URL="https://${IP//./-}.sslip.io"
+[ -n "$DOMAIN" ] && URL="https://$DOMAIN"
 echo "instance $ID at $IP"
 
 echo "waiting for the app (setup takes 2 to 4 minutes)..."
