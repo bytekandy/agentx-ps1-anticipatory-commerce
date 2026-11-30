@@ -52,6 +52,10 @@ class StretchGoalControlsTest(unittest.TestCase):
         self.assertIn("webkitSpeechRecognition", self.js)          # the browser's own, used first when it exists
         self.assertIn("voice=server", self.js)                     # a way to force the server's
 
+    def test_words_typed_while_the_socket_opens_share_it(self):
+        # Over a slow network a second socket started a second agent session and mixed the words.
+        self.assertIn("if (api.wsOpening) return api.wsOpening;", self.js)
+
     def test_a_visualiser_shows_while_the_mic_is_on(self):
         self.assertIn('<canvas id="viz"', self.html)
         self.assertIn("createAnalyser", self.js)                    # it follows the mic's frequencies
